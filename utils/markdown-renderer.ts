@@ -66,6 +66,59 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
+function replaceOutsideInlineCode(source: string, transform: (text: string) => string): string {
+  let output = "";
+  let cursor = 0;
+  let plainStart = 0;
+
+  while (cursor < source.length) {
+    if (source[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+
+    let delimiterEnd = cursor + 1;
+    while (source[delimiterEnd] === "`") delimiterEnd += 1;
+    const delimiter = source.slice(cursor, delimiterEnd);
+    let closing = source.indexOf(delimiter, delimiterEnd);
+    while (closing >= 0
+      && (source[closing - 1] === "`" || source[closing + delimiter.length] === "`")) {
+      closing = source.indexOf(delimiter, closing + delimiter.length);
+    }
+    if (closing < 0) {
+      cursor = delimiterEnd;
+      continue;
+    }
+
+    output += transform(source.slice(plainStart, cursor));
+    output += source.slice(cursor, closing + delimiter.length);
+    cursor = closing + delimiter.length;
+    plainStart = cursor;
+  }
+
+  return output + transform(source.slice(plainStart));
+}
+
+function normalizeInlineMathSource(source: string): string {
+  const removeNestedDollarDelimiters = (math: string) =>
+    math.replace(/(?<!\\)\$([^$\r\n]+)(?<!\\)\$/g, "$1");
+
+  const displayMath = source.match(/^(\s*)\$\$([\s\S]*?)\$\$(\s*)$/);
+  if (displayMath) {
+    return `${displayMath[1]}$$${removeNestedDollarDelimiters(displayMath[2])}$$${displayMath[3]}`;
+  }
+
+  return source.replace(/(\r?\n)|([^\r\n]+)/g, (line, newline: string | undefined, content: string | undefined) => {
+    if (newline) return newline;
+    return (content ?? "")
+      .replace(/\$\$([\s\S]*?)\$\$/g, (_match, math: string) => `$$${removeNestedDollarDelimiters(math)}$$`)
+      .replace(/\\\((.*?)\\\)/g, (_match, math: string) => `\\(${removeNestedDollarDelimiters(math)}\\)`)
+      .replace(/\\\[([^\r\n]*?)\\\]/g, (_match, math: string) => `\\[${removeNestedDollarDelimiters(math)}\\]`)
+      .replace(/(?<!\S)(?<!\\)\$([^\s$\r\n](?:[^$\r\n]*?[^\s$\r\n])?)\s+(?<!\\)\$/g,
+        (_match, math: string) => `\\(${math.trim()}\\)`);
+  });
+}
+
 function protectTableMathPipes(source: string): string {
   const segments = source.match(/[^\r\n]*(?:\r\n|\n|$)/g)?.filter((segment) => segment.length > 0) ?? [];
   let fence: { character: string; length: number } | null = null;
@@ -287,6 +340,16 @@ function markdownParser(): MarkdownParser {
       `#${encodeURIComponent(target)}${anchor ? `%23${encodeURIComponent(anchor)}` : ""}`,
     resolveEmbed: (fileName: string) => fileName,
     resolveTag: (tag: string) => `#tag-${encodeURIComponent(tag)}`,
+  });
+
+  md.core.ruler.before("inline", "notebooks_static_math_normalization", (state) => {
+    for (const token of state.tokens) {
+      if (token.type === "inline") {
+        token.content = replaceOutsideInlineCode(token.content, normalizeInlineMathSource);
+      } else if (token.type === "math_block") {
+        token.content = token.content.replace(/(?<!\\)\$([^$\r\n]+)(?<!\\)\$/g, "$1");
+      }
+    }
   });
 
   const originalCalloutOpen = md.renderer.rules.blockquote_open;
