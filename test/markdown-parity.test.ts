@@ -123,4 +123,62 @@ describe("Framework Markdown renderer parity", () => {
     expect(elements(cells[1], "span").some((element) => classNames(element).includes("katex"))).toBe(false);
     expect(textContent(cells[1])).toBe("unchanged");
   });
+
+  it("normalizes residual nested and whitespace-padded math delimiters", () => {
+    const markdown = [
+      "Inline nested: \\(x + $y$\\)",
+      "",
+      "Bracket nested: \\[x + $m$\\]",
+      "",
+      "Display nested: $$x + $m$$",
+      "",
+      "Padded equals: $= $",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+
+    expect(elements(fragment, "span").filter((element) => classNames(element).includes("katex"))).toHaveLength(4);
+    expect(elements(fragment, "span").some((element) => classNames(element).includes("katex-error"))).toBe(false);
+  });
+
+  it("does not normalize math-looking text inside inline or fenced code", () => {
+    const markdown = [
+      "`\\(x + $m$\\) $= $`",
+      "",
+      "```tex",
+      "\\(x + $m$\\)",
+      "\\[x + $m$\\]",
+      "$$x + $m$$",
+      "$= $",
+      "```",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+    const codeElements = elements(fragment, "code");
+
+    expect(codeElements).toHaveLength(2);
+    expect(textContent(codeElements[0])).toContain("\\(x + $m$\\)");
+    expect(textContent(codeElements[0])).toContain("$= $");
+    expect(textContent(codeElements[1])).toContain("$$x + $m$$");
+    expect(elements(fragment, "span").some((element) => classNames(element).includes("katex"))).toBe(false);
+  });
+
+  it("renders the Commerce MATHEMATICS02 blockquote display case as display math", () => {
+    const markdown = [
+      "> **Quick Reference (2.2):**",
+      "> \\[",
+      "> \\boxed{n(A \\times B) = n(A)\\cdot n(B), \\qquad A \\times B \\neq B \\times A \\text{ in general}}",
+      "> \\]",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+    const displayMath = elements(fragment, "span").filter((element) =>
+      classNames(element).includes("katex-display"));
+
+    expect(elements(fragment, "blockquote")).toHaveLength(1);
+    expect(displayMath).toHaveLength(1);
+    expect(elements(fragment, "span").some((element) => classNames(element).includes("katex-error"))).toBe(false);
+    expect(html).not.toContain("\\[");
+    expect(html).not.toContain("\\]");
+  });
 });
