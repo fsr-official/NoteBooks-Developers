@@ -101,22 +101,60 @@ function replaceOutsideInlineCode(source: string, transform: (text: string) => s
 
 function normalizeInlineMathSource(source: string): string {
   const removeNestedDollarDelimiters = (math: string) =>
-    math.replace(/(?<!\\)\$([^$\r\n]+)(?<!\\)\$/g, "$1");
+    math.replace(/(?<!\\)\$([^$\r\n]+)(?<!\\)\$/g, (_match, nested: string) => nested);
+  const normalizeDisplayMath = (math: string) =>
+    removeNestedDollarDelimiters(math)
+      .replace(/(?<!\\)\$([^$\r\n]+)$/g, (_match, nested: string) => nested);
 
   const displayMath = source.match(/^(\s*)\$\$([\s\S]*?)\$\$(\s*)$/);
   if (displayMath) {
-    return `${displayMath[1]}$$${removeNestedDollarDelimiters(displayMath[2])}$$${displayMath[3]}`;
+    return `${displayMath[1]}$$${normalizeDisplayMath(displayMath[2])}$$${displayMath[3]}`;
   }
 
   return source.replace(/(\r?\n)|([^\r\n]+)/g, (line, newline: string | undefined, content: string | undefined) => {
     if (newline) return newline;
     return (content ?? "")
-      .replace(/\$\$([\s\S]*?)\$\$/g, (_match, math: string) => `$$${removeNestedDollarDelimiters(math)}$$`)
+      .replace(/\$\$([\s\S]*?)\$\$/g, (_match, math: string) => `$$${normalizeDisplayMath(math)}$$`)
       .replace(/\\\((.*?)\\\)/g, (_match, math: string) => `\\(${removeNestedDollarDelimiters(math)}\\)`)
-      .replace(/\\\[([^\r\n]*?)\\\]/g, (_match, math: string) => `\\[${removeNestedDollarDelimiters(math)}\\]`)
+      .replace(/\\\[([^\r\n]*?)\\\]/g, (_match, math: string) =>
+        `\\(${removeNestedDollarDelimiters(math)}\\)`)
       .replace(/(?<!\S)(?<!\\)\$([^\s$\r\n](?:[^$\r\n]*?[^\s$\r\n])?)\s+(?<!\\)\$/g,
         (_match, math: string) => `\\(${math.trim()}\\)`);
   });
+}
+
+function allowBracketMathToInterruptParagraph(md: MarkdownParser): void {
+  md.block.ruler.before("paragraph", "notebooks_display_math_interrupt", (state, startLine, endLine, silent) => {
+    const start = state.bMarks[startLine] + state.tShift[startLine];
+    const end = state.eMarks[startLine];
+    if (!/^\\\[[ \t]*$/.test(state.src.slice(start, end))) return false;
+
+    let fence: { character: string; length: number } | null = null;
+    for (let line = startLine + 1; line < endLine; line += 1) {
+      const lineStart = state.bMarks[line] + state.tShift[line];
+      const lineEnd = state.eMarks[line];
+      const content = state.src.slice(lineStart, lineEnd);
+      if (fence) {
+        const closingFence = content.match(/^ {0,3}(`+|~+)[ \t]*$/);
+        if (closingFence
+          && closingFence[1][0] === fence.character
+          && closingFence[1].length >= fence.length) {
+          fence = null;
+        }
+        continue;
+      }
+
+      const fenceMarker = content.match(/^ {0,3}(`{3,}|~{3,})/);
+      if (fenceMarker) {
+        fence = { character: fenceMarker[1][0], length: fenceMarker[1].length };
+        continue;
+      }
+
+      if (/^\\\][ \t]*$/.test(content)) return silent;
+    }
+
+    return false;
+  }, { alt: ["paragraph"] });
 }
 
 function protectTableMathPipes(source: string): string {
@@ -341,6 +379,8 @@ function markdownParser(): MarkdownParser {
     resolveEmbed: (fileName: string) => fileName,
     resolveTag: (tag: string) => `#tag-${encodeURIComponent(tag)}`,
   });
+
+  allowBracketMathToInterruptParagraph(md);
 
   md.core.ruler.before("inline", "notebooks_static_math_normalization", (state) => {
     for (const token of state.tokens) {
