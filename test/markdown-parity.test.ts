@@ -25,6 +25,15 @@ function textContent(node: HtmlNode): string {
   return children(node).map(textContent).join(" ");
 }
 
+function elements(node: HtmlNode, tagName: string): HtmlElement[] {
+  const matchingNode = isElement(node) && node.tagName === tagName ? [node] : [];
+  return matchingNode.concat(children(node).flatMap((child) => elements(child, tagName)));
+}
+
+function classNames(element: HtmlElement): string[] {
+  return element.attrs.find((attribute) => attribute.name === "class")?.value.split(/\s+/) ?? [];
+}
+
 describe("Framework Markdown renderer parity", () => {
   it("matches normalized content from the Physics 06 note and shared syntax", () => {
     const html = renderMarkdownDocument(source).html;
@@ -49,5 +58,69 @@ describe("Framework Markdown renderer parity", () => {
     expect(html).toContain('class="language-js"');
     expect(html).toContain("https://example.test");
     expect(html).toContain("class=\"katex\"");
+  });
+
+  it("preserves math pipes, code-span pipes, adjacent math, and ordinary table cells", () => {
+    const markdown = [
+      "| Code | Math | Plain text |",
+      "| --- | --- | --- |",
+      "| `a \\| b` | $x | y$ $z$ | unchanged |",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+    const tables = elements(fragment, "table");
+    const rows = elements(tables[0], "tr");
+    const headerCells = elements(rows[0], "th");
+    const codeCell = elements(rows[1], "td")[0];
+    const dataCells = elements(rows[1], "td");
+
+    expect(tables).toHaveLength(1);
+    expect(headerCells).toHaveLength(3);
+    expect(dataCells).toHaveLength(3);
+    expect(elements(codeCell, "code")).toHaveLength(1);
+    expect(textContent(codeCell)).toContain("a | b");
+    expect(elements(dataCells[1], "span").filter((element) => classNames(element).includes("katex"))).toHaveLength(2);
+    expect(elements(fragment, "span").some((element) => classNames(element).includes("katex-error"))).toBe(false);
+    expect(textContent(dataCells[2])).toBe("unchanged");
+  });
+
+  it("renders inline math in callout titles without changing plain callout titles", () => {
+    const markdown = [
+      "> [!note] Result $x + y$",
+      "> Body text remains.",
+      "",
+      "> [!tip] Plain title",
+      "> Another body.",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+    const titles = elements(fragment, "span").filter((element) => classNames(element).includes("callout-title-text"));
+
+    expect(titles).toHaveLength(2);
+    expect(elements(titles[0], "span").some((element) => classNames(element).includes("katex"))).toBe(true);
+    const titleText = textContent(titles[0]).replace(/\s+/g, " ").trim();
+    expect(titleText).toContain("Result");
+    expect(titleText).toContain("x + y");
+    expect(textContent(titles[1])).toBe("Plain title");
+    expect(elements(titles[1], "span").some((element) => classNames(element).includes("katex"))).toBe(false);
+    expect(html).toContain('data-callout="note"');
+    expect(html).toContain('data-callout="tip"');
+  });
+
+  it("preserves display-math delimiters for double-dollar math in table cells", () => {
+    const markdown = [
+      "| Formula | Ordinary cell |",
+      "| --- | --- |",
+      "| $$\\frac{a}{b}$$ | unchanged |",
+    ].join("\n");
+    const html = renderMarkdownDocument(markdown).html;
+    const fragment = parseFragment(html);
+    const rows = elements(elements(fragment, "table")[0], "tr");
+    const cells = elements(rows[1], "td");
+
+    expect(cells).toHaveLength(2);
+    expect(elements(cells[0], "span").some((element) => classNames(element).includes("katex-display"))).toBe(true);
+    expect(elements(cells[1], "span").some((element) => classNames(element).includes("katex"))).toBe(false);
+    expect(textContent(cells[1])).toBe("unchanged");
   });
 });
