@@ -193,6 +193,60 @@ with typecheck passing. This is source/test evidence, not production deployment
 or browser-rendering verification. See the [chapter-bundle contract](CHAPTER-BUNDLE-CONTRACT.md)
 and [Stage 3 verification](PLAN.md#stage-3-align-the-chapter-bundle-contract).
 
+## Follow-up: 2026-11-24 static renderer parity and local reader progress
+
+### Static renderer — P2 risk, gated evidence passed
+
+The reviewer-PASS `NoteBooks-Developers` integration commit
+`749c9fd034bd9cc8e600b7ee8df85a9609e20b11` corrected demonstrated static
+Markdown parity gaps only in `utils/markdown-renderer.ts`, with regressions
+isolated to `test/markdown-parity.test.ts`. The integrated branch is based on
+`225b8258903e0bd8da61a2221306668b0a9eec23`. The resolver, tester, evaluator,
+and reviewer commit/check evidence is preserved in the gated run handoffs.
+
+The implemented scope covers:
+
+- nested dollar delimiters inside `\(...\)`, `\[...\]`, and `$$...$$`;
+- whitespace-padded `$= $` math;
+- the quoted display-math block in Commerce MATHEMATICS02;
+- existing table-pipe, callout-title, and double-dollar table safeguards.
+
+Offline static verification against the same 437 tracked Markdown files
+matched manifest SHA-256
+`a0ab2677c8cb06b8ea49bd6bbdaa506a20b3b6603fff36e07c03edc232c7f3e7`.
+It reported 0 render exceptions and 0 visible `katex-error` nodes. The
+commerce, humanities, and science file counts were 79, 148, and 210. Focused
+parity tests passed 7/7, the full Developers suite passed 43/43 across 8
+files, strict typecheck passed, and `git diff --check` passed.
+
+Severity is bounded: this was a P2 static parity correction, not evidence of a
+P0/P1 production reader outage. Residual findings remain explicitly
+unclassified: 128 TeX-command occurrences across 25 files and 81 delimiter
+candidates. They are not treated as confirmed defects or proven resolved
+syntax.
+
+This evidence is for the Developers static renderer. It does not validate
+Framework's production `renderNote`, live routes, Supabase-backed Markdown,
+QStash, Redis, deployment, or production data.
+
+### Mobile progress — local fixture pass, P2 residual coverage
+
+Framework integrated HEAD
+`58ade33b3d377704064d65a8a9c5122eb1d2d393` was checked through an isolated
+temporary archive and the normal `renderNote` fixture path. Separate fixture
+variants for math/table/callout/fenced code and
+math/table/callout/local-TikZ/SVG passed at 320×780, 390×844, and 768×1024.
+Initial progress, middle-position save, reload restoration, end progress, and
+absence of document horizontal overflow passed. Next/Turbopack and browser
+checks reported no compilation/runtime issue in this fixture scope.
+
+No Framework source or test change was made. This is local fixture evidence,
+not production validation. Interactive Mermaid and Desmos were not verified
+because CDN/vendor dependencies were blocked. Code and TikZ were not verified
+together because the combined fixture could not load CDN-hosted syntax
+highlighting CSS. No live Supabase, Upstash, other production service,
+credential, deployment, or user/student data was used.
+
 ## R-06 — P2 — Incremental static rebuild does not invalidate HTML by renderer version
 
 **Evidence**
