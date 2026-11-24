@@ -10,6 +10,39 @@ Actions, and live browser behavior remain production-verification items.
 
 ## Executive verdict
 
+### 2026-11-24 gated static-renderer and local reader progress follow-up
+
+- Developers static rendering passed a gated 437-file offline audit. The
+  manifest SHA-256 was unchanged at
+  `a0ab2677c8cb06b8ea49bd6bbdaa506a20b3b6603fff36e07c03edc232c7f3e7`,
+  with 0 render exceptions and 0 visible KaTeX error nodes. This result is
+  for `renderMarkdownDocument` in `NoteBooks-Developers`, not for Framework
+  production `renderNote`.
+- The reviewer-PASS Developers integration commit is
+  `749c9fd034bd9cc8e600b7ee8df85a9609e20b11` on
+  `integration/20261124-0843-ncert-render-reader-4d0836a-developers`.
+  From the base `225b8258903e0bd8da61a2221306668b0a9eec23`, the integrated
+  diff is limited to `utils/markdown-renderer.ts` and
+  `test/markdown-parity.test.ts`. Paired source commits were
+  `0a68ba2003814095a625c9ee4a341fa515602c5c`,
+  `594c8ad0bba63d84a798884a4f5a26c9e774320b`,
+  `e5ecd7cee72c0c8b21d3a189cde61eedcb67d7b9`, and
+  `e907b0d9dfb06e3cfb0645d6299f16162f5c0da4`; the tester commit was
+  `87455c31b30d6ffc6b0ef33461a4e9ee43480375`.
+- The local mobile/progress verification passed on fixture variants at
+  320×780, 390×844, and 768×1024 for initial, middle save, reload restore,
+  and end progress. Math, table, callout, fenced code, and a separate local
+  TikZ/SVG variant were checked. This is local fixture evidence, not
+  production validation. Framework source and tests were unchanged.
+- Residual coverage limits remain explicit: 128 TeX-command occurrences across
+  25 files and 81 delimiter candidates are unclassified audit candidates,
+  not confirmed bugs or resolved defects. Interactive Mermaid and Desmos were
+  not verified because CDN/vendor dependencies were blocked, and code plus
+  TikZ was not verified in a combined fixture.
+- No live Supabase, QStash, Redis, production data, or deployment evidence was
+  gathered in this gated work. These results do not assert production service
+  status.
+
 The repository is structurally mature and has substantial focused test coverage:
 
 - Framework: 60 test files passed, 236 tests passed, 2 skipped.
