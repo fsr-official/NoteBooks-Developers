@@ -1,0 +1,1717 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "NoteBooks Backend API",
+    "version": "1.0.0",
+    "summary": "The v2.6 read, account, and administration contract for the separate NoteBooks Backend.",
+    "description": "This contract is distinct from the legacy NoteBooks Content API described by ../APIv1.md, including its /files and /keys operations. It defines the new Backend's /api/v1 surface. The user-api client type and /user-api are not live in v2.6; no user-api routes are defined here. Responses for API metadata and all errors are JSON. Successful /media responses are the requested binary representation; failures use the common JSON error envelope. JSON request bodies are capped at 64 KiB by default; routes specify tighter bounds where applicable."
+  },
+  "servers": [
+    {
+      "url": "https://backend.example.invalid/api/v1",
+      "description": "Non-routable production-domain placeholder; replace only after a domain is approved."
+    },
+    {
+      "url": "https://backend-staging.example.invalid/api/v1",
+      "description": "Non-routable staging-domain placeholder; replace only after a domain is approved."
+    }
+  ],
+  "tags": [
+    { "name": "Public content", "description": "Catalogued public content and service metadata." },
+    { "name": "User data", "description": "Private account state; requires server-verified user authentication." },
+    { "name": "Administration", "description": "Client registry and operational controls; requires server-verified admin authentication." }
+  ],
+  "x-client-authentication": {
+    "clientIdHeader": "X-Client-ID",
+    "firstPartyPublic": "The identifier names a registered public website or Electron client. It is not a credential, is not confidential, and grants no privilege by itself. Public read access remains read-only and is rate limited.",
+    "firstPartyServer": "A first-party-server client must additionally sign each request with its registered Ed25519 private key. The server stores only public-key material. The signature covers the uppercase HTTP method, canonical path and query, Unix timestamp in seconds, unique nonce, and lowercase SHA-256 hex digest of the exact request body, joined with newline characters in that order. Send X-Request-Key-ID, X-Request-Timestamp, X-Request-Nonce, and X-Request-Signature (base64url, no padding). The timestamp must be within 300 seconds of server time. A nonce may be used once per key and is retained for at least 600 seconds; duplicate, stale, future-dated, malformed, or invalid signatures are rejected and audited. No private key or production credential is part of this contract.",
+    "userApi": "user-api is reserved but disabled in v2.6. It cannot be registered for live use, has no routes here, and is not an authentication alternative.",
+    "originAndCors": "Origin and CORS are browser transport controls only and are never authentication or authorization. Configure an explicit origin allowlist; do not use wildcard origins on private routes. The Electron app's app:// origin is an explicit deployment setting, not a secret or identity proof.",
+    "privateRoutes": "Every /me route requires a server-verified user bearer token and ownership is derived from its verified subject, never a caller-supplied user id. Every /admin route requires a separately verified admin bearer token from an account on the server-side admin allowlist. For first-party-server callers, signed-request verification is also mandatory before either private authorization check. A public client id, client scope, Origin, or CORS result never substitutes for the admin allowlist and bearer checks.",
+    "limits": "Apply limits per registered client and additionally per source IP and authenticated user where applicable. Return 429 with Retry-After and rate-limit headers. A client disabled by an administrator or present on the revocation denylist is rejected immediately."
+  },
+  "security": [
+    { "ClientId": [] }
+  ],
+  "paths": {
+    "/catalog": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getCatalog",
+        "summary": "List the public catalog",
+        "description": "Returns catalog entries and the public rendering flags current at the same catalog revision. Cursors are opaque and bound to that revision. first-party-public clients use their public identifier; first-party-server clients must also pass signed-request verification.",
+        "x-required-scopes": ["read:catalog"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/PageLimit" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of catalog entries.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CatalogPage" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/catalog.json" }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/notes/{id}": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getNote",
+        "summary": "Get one catalogued note",
+        "description": "Returns UTF-8 note text and its SHA-256 digest. The id must resolve to an enabled catalog entry; arbitrary repository paths are not accepted. The response is limited to 2 MiB. first-party-server clients must also pass signed-request verification.",
+        "x-required-scopes": ["read:notes"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/NoteId" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified note content.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NoteDocument" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/note.json" }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/bundles/{id}": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getBundle",
+        "summary": "Get an immutable compiled bundle",
+        "description": "The id names an immutable build-manifest entry. A response is pinned to sourceRevision and includes the exact manifestEntry, its manifest SHA-256, and the bundle SHA-256. Clients must verify the received bundle bytes against bundleSha256 and the manifest entry against manifestSha256 before use. A published id is never silently repointed; publish changed content under a new id. The returned bundle payload is limited to 10 MiB. first-party-server clients must also pass signed-request verification.",
+        "x-required-scopes": ["read:notes"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/BundleId" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immutable bundle and its pinned build-manifest entry.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/ImmutableCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BundleDocument" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/bundle.json" }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/media/{path}": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getMedia",
+        "summary": "Get one catalogued media asset",
+        "description": "Returns the exact binary representation of one catalogued PDF or image, not a caller-selected upstream URL. The greedy relative path may contain at most 16 segments and 1024 UTF-8 bytes after decoding. Reject absolute paths, empty or dot segments, '..', backslashes, NUL, encoded separators, and paths outside the enabled catalog. Maximum response size is 50 MiB. A successful response uses the asset's media type; all failures use the common JSON error shape. first-party-server clients must also pass signed-request verification.",
+        "x-router-capture": "greedy-relative-path",
+        "x-required-scopes": ["read:media"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/MediaPath" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified media bytes.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getHealth",
+        "summary": "Check service health",
+        "description": "Returns a minimal readiness status. Do not include credentials, internal hostnames, dependency diagnostics, or user data.",
+        "x-required-scopes": [],
+        "responses": {
+          "200": {
+            "description": "Service is ready.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Health" },
+                "examples": {
+                  "healthy": {
+                    "value": { "status": "ok", "checkedAt": "2026-01-15T12:00:00Z" }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/version": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getVersion",
+        "summary": "Get API and minimum-client versions",
+        "x-required-scopes": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "API compatibility and current minimum supported client version.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/VersionInfo" },
+                "examples": {
+                  "current": {
+                    "value": {
+                      "apiVersion": "1",
+                      "minimumClientVersion": "2.6.0",
+                      "serverVersion": "1.0.0"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": ["User data"],
+        "operationId": "getMe",
+        "summary": "Get the authenticated account",
+        "description": "The account subject comes only from the server-verified bearer token. Responses are private and must not be stored in shared caches.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Authenticated account summary.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Me" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/me.json" }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/progress": {
+      "get": {
+        "tags": ["User data"],
+        "operationId": "getMyProgress",
+        "summary": "Get the authenticated account's reader progress",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Current progress state. ETag is an opaque per-user revision token.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserProgress" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/progress.json" }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "put": {
+        "tags": ["User data"],
+        "operationId": "putMyProgress",
+        "summary": "Replace the authenticated account's reader progress",
+        "description": "Replacement is atomic and only affects the token subject. The request body is limited to 64 KiB, at most 1000 bookmarks, and at most 500 glossary entries. Send If-Match with the ETag from the last read to prevent lost updates; use If-None-Match: * only to create the initial state. A stale validator returns 412.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserProgress" },
+              "examples": {
+                "synthetic": { "externalValue": "./fixtures/progress.json" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Progress replaced.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserProgress" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/settings": {
+      "get": {
+        "tags": ["User data"],
+        "operationId": "getMySettings",
+        "summary": "Get the authenticated account's reader settings",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Current settings state.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserSettings" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/settings.json" }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "put": {
+        "tags": ["User data"],
+        "operationId": "putMySettings",
+        "summary": "Replace the authenticated account's reader settings",
+        "description": "Replacement is atomic and only affects the token subject. The JSON body is limited to 16 KiB. Send If-Match with the ETag from the last read to prevent lost updates; use If-None-Match: * only to create initial state. A stale validator returns 412.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserSettings" },
+              "examples": {
+                "synthetic": { "externalValue": "./fixtures/settings.json" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings replaced.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserSettings" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/clients": {
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "listClients",
+        "summary": "List registered clients",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/PageLimit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of client metadata; never includes private keys or bearer tokens.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientPage" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/client-registry.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Administration"],
+        "operationId": "createClient",
+        "summary": "Register a client",
+        "description": "The v2.6 registration flow accepts first-party-public and first-party-server only. user-api is reserved and must be rejected until a later explicit release. A first-party-public id is public and carries no secret. A first-party-server registration stores public key material only.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateClientRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Client registered.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientRegistryEntry" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/clients/{clientId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ClientId" }
+      ],
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "getClient",
+        "summary": "Get client metadata",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Client and key metadata only; private key material is never returned.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientRegistryEntry" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "patch": {
+        "tags": ["Administration"],
+        "operationId": "editClient",
+        "summary": "Edit client metadata",
+        "description": "Updates the display name and assigned client scopes. Scope changes take effect immediately. The JSON body is limited to 16 KiB.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": { "$ref": "#/components/schemas/EditClientRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Client metadata updated.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientRegistryEntry" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/clients/{clientId}/controls": {
+      "put": {
+        "tags": ["Administration"],
+        "operationId": "setClientControls",
+        "summary": "Set a client's kill switch and rate limit",
+        "description": "Set enabled=false to disable the client immediately (kill switch); re-enabling is an explicit admin action. Rate limits apply per client, with additional server-enforced IP/user limits. Existing revocations remain effective when a client is re-enabled. JSON body limit is 16 KiB.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/ClientId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ClientControls" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Controls applied.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientRegistryEntry" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/clients/{clientId}/keys/rotate": {
+      "post": {
+        "tags": ["Administration"],
+        "operationId": "rotateClientKey",
+        "summary": "Register a replacement first-party-server public key",
+        "description": "Accepts a new Ed25519 public key, activates its key id, and immediately revokes the prior active key for that client. Private keys are generated and kept by the caller; this endpoint never creates, receives, or returns private key material. Use only for first-party-server clients.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/ClientId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RotateClientKeyRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New public key metadata; no secret is returned.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ClientKeyMetadata" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/client-key.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/clients/{clientId}/keys/{keyId}/revoke": {
+      "post": {
+        "tags": ["Administration"],
+        "operationId": "revokeClientKey",
+        "summary": "Revoke a registered key immediately",
+        "description": "Adds the key id to the distributed revocation denylist before acknowledging. Revocation is immediate, idempotent for a previously revoked key, and is not undone by a client re-enable.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/ClientId" },
+          { "$ref": "#/components/parameters/KeyId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Key revoked.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/KeyRevocation" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/usage": {
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "listClientUsage",
+        "summary": "List per-client usage summaries",
+        "description": "Usage contains bounded aggregate request and error counts, never request bodies, tokens, or note content. Query windows are limited to 90 days.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/PageLimit" },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive RFC 3339 timestamp; must be within 90 days of to.",
+            "required": false,
+            "schema": { "type": "string", "format": "date-time" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Exclusive RFC 3339 timestamp.",
+            "required": false,
+            "schema": { "type": "string", "format": "date-time" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of sanitized usage aggregates.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UsagePage" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/usage-page.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/errors": {
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "listSanitizedErrors",
+        "summary": "List sanitized API error events",
+        "description": "Returns only bounded operational metadata and stable error codes. Do not store authorization headers, signatures, request bodies, note text, or unredacted IP addresses. Results are retained for no more than 90 days.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/PageLimit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of sanitized error records.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEventPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/audit": {
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "listAuditEvents",
+        "summary": "List administrative and authentication audit events",
+        "description": "Audit records are append-only and paginated newest first. Authentication failures, key changes, client control changes, and feature-flag changes are recorded. Secrets, request bodies, and note content are never recorded.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/PageLimit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of audit events.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditEventPage" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/audit-event.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/admin/feature-flags": {
+      "get": {
+        "tags": ["Administration"],
+        "operationId": "getFeatureFlags",
+        "summary": "Get feature flags and minimum client version",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Current server-controlled flags.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FeatureFlags" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/feature-flags.json" }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "put": {
+        "tags": ["Administration"],
+        "operationId": "putFeatureFlags",
+        "summary": "Replace feature flags and minimum client version",
+        "description": "Changes take effect on subsequent catalog/version reads and are audit logged. The request body is limited to 16 KiB.",
+        "security": [
+          { "ClientId": [], "AdminBearer": [] }
+        ],
+        "x-required-scopes": ["admin:*"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FeatureFlags" },
+              "examples": {
+                "synthetic": { "externalValue": "./fixtures/feature-flags.json" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Flags replaced.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FeatureFlags" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ClientId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Client-ID",
+        "description": "Public client identifier only; never a secret and never sufficient to authenticate a user or administrator."
+      },
+      "UserBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "User access token. The Backend must verify signature, issuer, audience, expiry, and required user:data authorization server-side."
+      },
+      "AdminBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Separate administrator session token. The Backend must verify signature, issuer, audience, expiry, allowlisted account, and admin:* authorization server-side."
+      },
+      "ServerRequestSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Request-Signature",
+        "description": "Ed25519 signature encoded as unpadded base64url. It is accompanied by X-Request-Key-ID, X-Request-Timestamp (Unix seconds), and X-Request-Nonce. See the top-level x-client-authentication canonicalization and replay-window rules."
+      }
+    },
+    "parameters": {
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "Opaque continuation token from the prior page. Omit for the first page; do not inspect or construct it.",
+        "required": false,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 512 }
+      },
+      "PageLimit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Page size. Defaults to 50 and is capped at 100.",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+      },
+      "IfNoneMatch": {
+        "name": "If-None-Match",
+        "in": "header",
+        "description": "Conditional read validator. A matching representation returns 304 with no body. Public resources use strong SHA-256-based ETags. For initial user-state creation only, * asserts that no state exists.",
+        "required": false,
+        "schema": { "type": "string", "maxLength": 512 }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "description": "Required for replacement of existing user state; must exactly match the last ETag. Omit only with If-None-Match: * when creating initial state.",
+        "required": false,
+        "schema": { "type": "string", "maxLength": 512 }
+      },
+      "NoteId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Opaque catalogued note identifier; not a repository path.",
+        "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+      },
+      "BundleId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Immutable bundle identifier bound to one build-manifest entry.",
+        "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+      },
+      "MediaPath": {
+        "name": "path",
+        "in": "path",
+        "required": true,
+        "description": "Greedy catalog-relative media path. The router captures the remaining path segments; validation and traversal rules are specified on GET /media/{path}.",
+        "allowReserved": true,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      },
+      "ClientId": {
+        "name": "clientId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$" }
+      },
+      "KeyId": {
+        "name": "keyId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$" }
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "Strong validator. Public content ETags use the quoted form \"sha256:<64 lowercase hex>\" derived from the exact representation bytes. Private state ETags are opaque per-user revision validators.",
+        "schema": { "type": "string", "maxLength": 512 }
+      },
+      "ContentSHA256": {
+        "description": "Lowercase hexadecimal SHA-256 of the exact response representation bytes.",
+        "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "PublicCacheControl": {
+        "description": "Public content may be cached only according to the response's validator and bounded max-age.",
+        "schema": { "type": "string", "example": "public, max-age=60, must-revalidate" }
+      },
+      "ImmutableCacheControl": {
+        "description": "Immutable SHA-pinned bundle representation.",
+        "schema": { "type": "string", "example": "public, max-age=31536000, immutable" }
+      },
+      "PrivateCacheControl": {
+        "description": "Private user/admin data is not stored by shared or browser caches.",
+        "schema": { "type": "string", "example": "no-store" }
+      },
+      "RetryAfter": {
+        "description": "Seconds until a rate-limited caller may retry.",
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "RateLimitLimit": {
+        "description": "Configured request allowance in the current window.",
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "RateLimitRemaining": {
+        "description": "Remaining request allowance in the current window.",
+        "schema": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "responses": {
+      "NotModified": {
+        "description": "The selected representation has not changed; there is no response body.",
+        "headers": {
+          "ETag": { "$ref": "#/components/headers/ETag" },
+          "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" }
+        }
+      },
+      "BadRequest": {
+        "description": "Malformed path, query, header, or JSON request.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "Unauthorized": {
+        "description": "Missing, invalid, expired, revoked, or incorrectly signed credentials.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "Forbidden": {
+        "description": "Authenticated caller lacks the required scope or the resource is not authorized.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "NotFound": {
+        "description": "Resource is absent or not visible to this caller.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "Conflict": {
+        "description": "Request conflicts with current state or a uniqueness/integrity constraint.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "PayloadTooLarge": {
+        "description": "Request or requested representation exceeds the stated byte limit.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "UnsupportedMediaType": {
+        "description": "Request Content-Type must be application/json or the operation's explicitly specified JSON patch type.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "UnprocessableEntity": {
+        "description": "JSON is well formed but violates field or state validation rules.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "PreconditionFailed": {
+        "description": "If-Match or If-None-Match did not match the current user-state revision.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "PreconditionRequired": {
+        "description": "A conditional validator is required to create or replace user state safely.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "RateLimited": {
+        "description": "Client, IP, or user rate limit exceeded.",
+        "headers": {
+          "Retry-After": { "$ref": "#/components/headers/RetryAfter" },
+          "RateLimit-Limit": { "$ref": "#/components/headers/RateLimitLimit" },
+          "RateLimit-Remaining": { "$ref": "#/components/headers/RateLimitRemaining" }
+        },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "InternalError": {
+        "description": "Unexpected server error; the response never includes stack traces or internal details.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "UpstreamFailure": {
+        "description": "The upstream content or its pinned digest could not be verified.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      },
+      "ServiceUnavailable": {
+        "description": "A required service is unavailable; retry with bounded backoff.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } }
+      }
+    },
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": { "$ref": "#/components/schemas/APIError" }
+        }
+      },
+      "APIError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "requestId"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "BAD_REQUEST",
+              "UNAUTHENTICATED",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "CONFLICT",
+              "PAYLOAD_TOO_LARGE",
+              "UNSUPPORTED_MEDIA_TYPE",
+              "VALIDATION_FAILED",
+              "PRECONDITION_FAILED",
+              "PRECONDITION_REQUIRED",
+              "RATE_LIMITED",
+              "INTERNAL_ERROR",
+              "UPSTREAM_UNVERIFIED",
+              "SERVICE_UNAVAILABLE"
+            ]
+          },
+          "message": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "requestId": { "type": "string", "format": "uuid" },
+          "details": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/FieldError" }
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "code"],
+        "properties": {
+          "field": { "type": "string", "maxLength": 128 },
+          "code": { "type": "string", "maxLength": 64 },
+          "message": { "type": "string", "maxLength": 160 }
+        }
+      },
+      "PageInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["nextCursor", "limit"],
+        "properties": {
+          "nextCursor": { "type": ["string", "null"], "maxLength": 512 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+        }
+      },
+      "CatalogPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["revision", "items", "page", "flags"],
+        "properties": {
+          "revision": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/CatalogEntry" }
+          },
+          "page": { "$ref": "#/components/schemas/PageInfo" },
+          "flags": { "$ref": "#/components/schemas/PublicFeatureFlags" }
+        }
+      },
+      "CatalogEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "kind", "updatedAt", "contentSha256"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 128 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "kind": { "type": "string", "enum": ["subject", "chapter", "note", "media", "bundle"] },
+          "parentId": { "type": ["string", "null"], "maxLength": 128 },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "contentSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "bundleId": { "type": ["string", "null"], "maxLength": 128 }
+        }
+      },
+      "PublicFeatureFlags": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mdxEnabled", "mdxStyledRendering", "minimumClientVersion"],
+        "properties": {
+          "mdxEnabled": { "type": "boolean" },
+          "mdxStyledRendering": { "type": "boolean" },
+          "minimumClientVersion": { "$ref": "#/components/schemas/SemVer" }
+        }
+      },
+      "NoteDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "contentType", "content", "contentSha256", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 128 },
+          "contentType": { "const": "text/markdown; charset=utf-8" },
+          "content": { "type": "string", "maxLength": 2097152 },
+          "contentSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of the UTF-8 bytes in content; distinct from X-Content-SHA256, which hashes the exact JSON response representation."
+          },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "BundleDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "sourceRevision", "manifestSha256", "manifestEntry", "bundleSha256", "bundle"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 128 },
+          "sourceRevision": { "type": "string", "pattern": "^[a-f0-9]{40,64}$" },
+          "manifestSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of manifestEntry encoded as UTF-8 using RFC 8785 JSON Canonicalization Scheme."
+          },
+          "manifestEntry": { "$ref": "#/components/schemas/BundleManifestEntry" },
+          "bundleSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of the UTF-8 bytes of bundle; must equal manifestEntry.bundleSha256."
+          },
+          "bundle": {
+            "type": "string",
+            "description": "UTF-8 compiled bundle source; digest is over the UTF-8 bytes.",
+            "maxLength": 10485760
+          }
+        }
+      },
+      "BundleManifestEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entryPath", "sourceSha256", "bundleSha256", "assets"],
+        "properties": {
+          "entryPath": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "sourceSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "bundleSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "assets": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/BundleAsset" }
+          }
+        }
+      },
+      "BundleAsset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "mediaType"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "mediaType": { "type": "string", "maxLength": 128 }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "checkedAt"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "checkedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "VersionInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["apiVersion", "minimumClientVersion", "serverVersion"],
+        "properties": {
+          "apiVersion": { "const": "1" },
+          "minimumClientVersion": { "$ref": "#/components/schemas/SemVer" },
+          "serverVersion": { "$ref": "#/components/schemas/SemVer" }
+        }
+      },
+      "SemVer": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
+        "maxLength": 64
+      },
+      "Me": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 128 },
+          "displayName": { "type": ["string", "null"], "maxLength": 128 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UserProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["resume", "bookmarks", "glossary"],
+        "properties": {
+          "resume": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/components/schemas/ResumePosition" }
+            ]
+          },
+          "bookmarks": {
+            "type": "array",
+            "maxItems": 1000,
+            "uniqueItems": true,
+            "items": { "$ref": "#/components/schemas/Bookmark" }
+          },
+          "glossary": {
+            "type": "array",
+            "maxItems": 500,
+            "items": { "$ref": "#/components/schemas/GlossaryState" }
+          }
+        }
+      },
+      "ResumePosition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId", "position", "updatedAt"],
+        "properties": {
+          "noteId": { "type": "string", "maxLength": 128 },
+          "position": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Bookmark": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId", "anchor", "createdAt"],
+        "properties": {
+          "noteId": { "type": "string", "maxLength": 128 },
+          "anchor": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "label": { "type": ["string", "null"], "maxLength": 256 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "GlossaryState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noteId", "termId", "expanded"],
+        "properties": {
+          "noteId": { "type": "string", "maxLength": 128 },
+          "termId": { "type": "string", "maxLength": 128 },
+          "expanded": { "type": "boolean" }
+        }
+      },
+      "UserSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["theme", "fontScale", "reader", "updatedAt"],
+        "properties": {
+          "theme": { "type": "string", "enum": ["system", "light", "dark"] },
+          "fontScale": { "type": "number", "minimum": 0.75, "maximum": 2 },
+          "reader": { "$ref": "#/components/schemas/ReaderSettings" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ReaderSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lineWidth", "showGlossary"],
+        "properties": {
+          "lineWidth": { "type": "string", "enum": ["narrow", "comfortable", "wide"] },
+          "showGlossary": { "type": "boolean" }
+        }
+      },
+      "ClientType": {
+        "type": "string",
+        "enum": ["first-party-public", "first-party-server", "user-api"],
+        "description": "user-api is reserved and disabled in v2.6; create requests reject it."
+      },
+      "ClientScope": {
+        "type": "string",
+        "enum": ["read:catalog", "read:notes", "read:media", "user:data", "admin:*"]
+      },
+      "ClientStatus": {
+        "type": "string",
+        "enum": ["active", "disabled"]
+      },
+      "ClientPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "page"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/ClientRegistryEntry" }
+          },
+          "page": { "$ref": "#/components/schemas/PageInfo" }
+        }
+      },
+      "ClientRegistryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "type", "scopes", "rateLimit", "status", "createdAt", "lastSeenAt", "keys"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "type": { "$ref": "#/components/schemas/ClientType" },
+          "scopes": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/components/schemas/ClientScope" }
+          },
+          "rateLimit": { "$ref": "#/components/schemas/RateLimit" },
+          "status": { "$ref": "#/components/schemas/ClientStatus" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "lastSeenAt": { "type": ["string", "null"], "format": "date-time" },
+          "keys": {
+            "type": "array",
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/ClientKeyMetadata" }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "type": { "const": "user-api" } },
+              "required": ["type"]
+            },
+            "then": {
+              "properties": { "status": { "const": "disabled" } }
+            }
+          }
+        ]
+      },
+      "CreateClientRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "type", "scopes"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "type": { "type": "string", "enum": ["first-party-public", "first-party-server"] },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": { "$ref": "#/components/schemas/ClientScope" }
+          },
+          "publicKey": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 44,
+            "maxLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "description": "Required only for first-party-server; Ed25519 public key bytes. Never submit a private key."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "type": { "const": "first-party-server" } },
+              "required": ["type"]
+            },
+            "then": { "required": ["publicKey"] }
+          },
+          {
+            "if": {
+              "properties": { "type": { "const": "first-party-public" } },
+              "required": ["type"]
+            },
+            "then": {
+              "not": { "required": ["publicKey"] },
+              "properties": {
+                "scopes": {
+                  "not": {
+                    "contains": { "const": "admin:*" }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "EditClientRequest": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "scopes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": { "$ref": "#/components/schemas/ClientScope" }
+          }
+        }
+      },
+      "ClientControls": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabled", "rateLimit"],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "rateLimit": { "$ref": "#/components/schemas/RateLimit" }
+        }
+      },
+      "RateLimit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requests", "windowSeconds", "burst"],
+        "properties": {
+          "requests": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "windowSeconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+          "burst": { "type": "integer", "minimum": 1, "maximum": 10000 }
+        }
+      },
+      "RotateClientKeyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["publicKey"],
+        "properties": {
+          "publicKey": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 44,
+            "maxLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "description": "New Ed25519 public key bytes only."
+          }
+        }
+      },
+      "ClientKeyMetadata": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["keyId", "algorithm", "publicKey", "publicKeyFingerprint", "status", "createdAt", "revokedAt"],
+        "properties": {
+          "keyId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$" },
+          "algorithm": { "const": "Ed25519" },
+          "publicKey": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 44,
+            "maxLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{43}=$",
+            "description": "Public key bytes only; Ed25519 private key material is never stored in or returned by the API."
+          },
+          "publicKeyFingerprint": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+          "status": { "type": "string", "enum": ["active", "revoked", "superseded"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "revokedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "KeyRevocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clientId", "keyId", "status", "revokedAt", "denylistApplied"],
+        "properties": {
+          "clientId": { "type": "string", "maxLength": 64 },
+          "keyId": { "type": "string", "maxLength": 64 },
+          "status": { "const": "revoked" },
+          "revokedAt": { "type": "string", "format": "date-time" },
+          "denylistApplied": { "const": true }
+        }
+      },
+      "UsagePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "page", "from", "to"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/ClientUsage" }
+          },
+          "page": { "$ref": "#/components/schemas/PageInfo" },
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ClientUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clientId", "windowStart", "windowEnd", "requestCount", "errorCount", "statusCounts"],
+        "properties": {
+          "clientId": { "type": "string", "maxLength": 64 },
+          "windowStart": { "type": "string", "format": "date-time" },
+          "windowEnd": { "type": "string", "format": "date-time" },
+          "requestCount": { "type": "integer", "minimum": 0 },
+          "errorCount": { "type": "integer", "minimum": 0 },
+          "statusCounts": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 0 },
+            "propertyNames": { "pattern": "^[1-5][0-9]{2}$" }
+          }
+        }
+      },
+      "ErrorEventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "page"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/SanitizedErrorEvent" }
+          },
+          "page": { "$ref": "#/components/schemas/PageInfo" }
+        }
+      },
+      "SanitizedErrorEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "occurredAt", "code", "status", "operationId", "clientId"],
+        "properties": {
+          "requestId": { "type": "string", "format": "uuid" },
+          "occurredAt": { "type": "string", "format": "date-time" },
+          "code": { "type": "string", "maxLength": 64 },
+          "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "operationId": { "type": "string", "maxLength": 128 },
+          "clientId": { "type": ["string", "null"], "maxLength": 64 }
+        }
+      },
+      "AuditEventPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "page"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": { "$ref": "#/components/schemas/AuditEvent" }
+          },
+          "page": { "$ref": "#/components/schemas/PageInfo" }
+        }
+      },
+      "AuditEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "occurredAt", "eventType", "actorId", "clientId", "targetId", "outcome"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "occurredAt": { "type": "string", "format": "date-time" },
+          "eventType": {
+            "type": "string",
+            "enum": ["auth.failure", "client.created", "client.updated", "client.disabled", "client.enabled", "key.rotated", "key.revoked", "rate-limit.updated", "feature-flags.updated"]
+          },
+          "actorId": { "type": "string", "maxLength": 128 },
+          "clientId": { "type": ["string", "null"], "maxLength": 64 },
+          "targetId": { "type": ["string", "null"], "maxLength": 128 },
+          "outcome": { "type": "string", "enum": ["success", "denied", "failure"] },
+          "requestId": { "type": ["string", "null"], "format": "uuid" }
+        }
+      },
+      "FeatureFlags": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mdxEnabled", "mdxStyledRendering", "minimumClientVersion", "updatedAt", "updatedBy"],
+        "properties": {
+          "mdxEnabled": { "type": "boolean" },
+          "mdxStyledRendering": { "type": "boolean" },
+          "minimumClientVersion": { "$ref": "#/components/schemas/SemVer" },
+          "updatedAt": { "type": "string", "format": "date-time", "readOnly": true },
+          "updatedBy": { "type": "string", "maxLength": 128, "readOnly": true }
+        }
+      }
+    }
+  }
+}
