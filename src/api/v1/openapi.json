@@ -1225,7 +1225,7 @@
         "additionalProperties": false,
         "required": ["id", "title", "kind", "updatedAt", "contentSha256"],
         "properties": {
-          "id": { "type": "string", "maxLength": 128 },
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 256 },
           "kind": { "type": "string", "enum": ["subject", "chapter", "note", "media", "bundle"] },
           "parentId": { "type": ["string", "null"], "maxLength": 128 },

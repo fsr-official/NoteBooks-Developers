@@ -1,5 +1,5 @@
 {
-  "id": "sample-mathematics/chapter-one",
+  "id": "sample-note",
   "contentType": "text/markdown; charset=utf-8",
   "content": "# Patterns and Sequences\n\nThis synthetic note uses a simple example: the sequence 2, 4, 6, 8 increases by 2 each step.\n",
   "contentSha256": "b7e5382615931aeb7b386897c2c93cf29355a72325751a05a0d3b9504fb01057",
