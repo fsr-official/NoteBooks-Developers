@@ -1225,14 +1225,40 @@
         "additionalProperties": false,
         "required": ["id", "title", "kind", "updatedAt", "contentSha256"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Opaque slash-free identifier for non-media entries; catalog-relative path for media entries."
+          },
           "title": { "type": "string", "minLength": 1, "maxLength": 256 },
           "kind": { "type": "string", "enum": ["subject", "chapter", "note", "media", "bundle"] },
           "parentId": { "type": ["string", "null"], "maxLength": 128 },
           "updatedAt": { "type": "string", "format": "date-time" },
           "contentSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "bundleId": { "type": ["string", "null"], "maxLength": 128 }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "kind": { "const": "media" } },
+              "required": ["kind"]
+            },
+            "then": {
+              "properties": {
+                "id": { "$ref": "#/components/parameters/MediaPath/schema" }
+              }
+            },
+            "else": {
+              "properties": {
+                "id": {
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+                }
+              }
+            }
+          }
+        ]
       },
       "PublicFeatureFlags": {
         "type": "object",
