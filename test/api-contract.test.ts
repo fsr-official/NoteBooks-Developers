@@ -361,23 +361,28 @@ describe("canonical API fixtures", () => {
     expect((loadFixture("audit-event") as any).items[0].actorId).toMatch(/^synthetic-/);
   });
 
-  it("uses canonical slash-free note IDs matching the resolved NoteId and CatalogEntry patterns", () => {
+  it("keeps note IDs opaque while allowing media catalog paths", () => {
     const catalog = loadFixture("catalog") as any;
     const note = loadFixture("note") as any;
     const chapter = catalog.items.find((item: any) => item.kind === "chapter" && item.id === note.id);
     const noteIdSchema = (resolveReference("#/components/parameters/NoteId") as any).schema as Record<string, any>;
     const catalogEntrySchema = resolveReference("#/components/schemas/CatalogEntry") as Record<string, any>;
-    const catalogIdSchema = catalogEntrySchema.properties.id as Record<string, any>;
+    const mediaPathSchema = (resolveReference("#/components/parameters/MediaPath") as any).schema as Record<string, any>;
+    const mediaEntry = { ...chapter, id: "media/sample-diagram.png", kind: "media" };
 
     expect(chapter).toBeDefined();
-    expect(catalogIdSchema.pattern).toBe(noteIdSchema.pattern);
     expect(validateAgainstSchema(chapter.id, noteIdSchema, "catalog chapter id")).toEqual([]);
-    expect(validateAgainstSchema(chapter.id, catalogIdSchema, "catalog chapter id")).toEqual([]);
     expect(validateAgainstSchema(note.id, noteIdSchema, "note fixture id")).toEqual([]);
-    expect(validateAgainstSchema(note.id, catalogIdSchema, "note fixture id")).toEqual([]);
+    expect(validateAgainstSchema(chapter, catalogEntrySchema, "catalog chapter")).toEqual([]);
     expect(chapter.id).toBe(note.id);
     expect(chapter.id).toBe("sample-note");
     expect(chapter.id).not.toContain("/");
+
+    expect(validateAgainstSchema(mediaEntry, catalogEntrySchema, "catalog media entry")).toEqual([]);
+    expect(validateAgainstSchema(mediaEntry.id, mediaPathSchema, "catalog media path")).toEqual([]);
+    expect(
+      validateAgainstSchema({ ...chapter, id: "sample-mathematics/chapter-one" }, catalogEntrySchema, "slash-bearing chapter"),
+    ).not.toEqual([]);
   });
 
   it("contains no email-address or private-key material in synthetic fixtures", () => {
