@@ -767,8 +767,16 @@ describe("canonical v1 OpenAPI contract", () => {
       .toEqual(["owner", "repo", "path", "If-None-Match", "Range", "If-Range"]);
     expect(head.parameters.map((item: Record<string, any>) => (resolveReference(item.$ref) as Record<string, any>).name))
       .toEqual(["owner", "repo", "path", "If-None-Match"]);
-    expect(getParameter(get, "Range").schema).toMatchObject({ maxLength: 128 });
-    expect(getParameter(get, "Range").description).toMatch(/Invalid or multi-range.+ignored.+complete 200 response/i);
+    const rangeParameter = getParameter(get, "Range");
+    const rangeSchema = rangeParameter.schema as Record<string, any>;
+    expect(rangeSchema).toMatchObject({ type: "string", maxLength: 128 });
+    expect(rangeSchema).not.toHaveProperty("pattern");
+    for (const rangeValue of ["bytes=0-1,4-5", "not a byte range", "bytes=malformed", "x".repeat(128)]) {
+      expect(validateAgainstSchema(rangeValue, rangeSchema, "Range header")).toEqual([]);
+    }
+    expect(validateAgainstSchema("x".repeat(129), rangeSchema, "overlong Range header")).not.toEqual([]);
+    expect(rangeParameter.description).toMatch(/Invalid or multi-range syntax.+ignored.+complete 200 response is returned/i);
+    expect(get.description).toMatch(/malformed multi-range syntax is ignored and returns the full 200 representation/i);
     expect(getParameter(get, "If-Range").description).toMatch(/exactly matches the current ETag/i);
 
     expect(getTypes).toEqual(expectedTypes);
@@ -831,9 +839,13 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(operation.operationId).toBe("recordPublicPageView");
     expect(operation.requestBody.required).toBe(true);
     expect(operation.requestBody["x-max-body-bytes"]).toBe(1024);
+    expect(request.additionalProperties).toBe(false);
+    expectStrictObjectSchema(request, ["route"]);
     expect(request.properties.route).toMatchObject({ type: "string", enum: expectedRoutes });
     expect(validateAgainstSchema(success, request, "page-view request")).toEqual([]);
     expect(validateAgainstSchema({ route: "/science/chapter-one" }, request, "non-allowlisted page-view route"))
+      .not.toEqual([]);
+    expect(validateAgainstSchema({ route: "/science", unexpected: true }, request, "page-view request with extra property"))
       .not.toEqual([]);
     expect(operation.responses["204"].description).toMatch(/recorded.+response body is empty/i);
     expect(operation.responses["204"].content).toBeUndefined();
