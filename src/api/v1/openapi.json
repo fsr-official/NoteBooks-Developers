@@ -1381,6 +1381,345 @@
           "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
       }
+    },
+    "/public-indexes/repositories": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getPublicRepositoryIndex",
+        "summary": "Get the published public repository index",
+        "description": "Returns the exact schemaVersion 1 github_repositories lookup index published from enabled, non-archived repositories. Entries are keyed by the exact owner/repository string. Public file resolution must require a matching record here and in that record's group tree; callers cannot select an upstream host, owner, or repository outside these indexes.",
+        "x-required-scopes": ["read:catalog"],
+        "responses": {
+          "200": {
+            "description": "Current published repository index.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PublicRepositoryIndex" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/public-index-repositories.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/public-indexes/{group}/tree": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getPublicTreeIndex",
+        "summary": "Get one published public file tree",
+        "description": "Returns the schemaVersion 1 file tree for the selected group slug: commerce, developer, humanities, lowersecondary, or science. These map to the published commerce-tree, developer-tree, humanities-tree, lowersecondary-tree, and science-tree indexes. The response preserves the current entries keyed by the exact owner/repository/path tuple.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PublicTreeGroup" }
+        ],
+        "x-required-scopes": ["read:catalog"],
+        "responses": {
+          "200": {
+            "description": "Current published tree index for the requested group.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PublicTreeIndex" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/public-index-commerce-tree.json" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/public-content": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getIndexedPublicText",
+        "summary": "Get one indexed public text file",
+        "description": "Requires exactly one owner, repo, and path query parameter. Each value is bounded and validated; duplicate or missing parameters are BAD_REQUEST. Resolve the exact case-sensitive owner/repo/path tuple first: the exact owner/repo entry must exist in the enabled published github_repositories index and the exact tuple must exist in its corresponding published tree. Do not construct an upstream URL or issue an upstream request until both index matches succeed. Use only branch, commit, and blob identity from those validated records; never proxy caller-selected owners, repositories, URLs, paths, or MIME types. Return Markdown as text/markdown; charset=utf-8 for .md, .markdown, and .mdx; other indexed text as text/plain; charset=utf-8. A .html file is available as text/html; charset=utf-8 only when the repository record has mdxStyledRendering=true. Text responses are limited to 2 MiB; enabled precompiled HTML is limited to 8 MiB. ETag and X-Content-SHA256 identify the exact response bytes; X-File-SHA is the indexed Git blob SHA-1. Matching If-None-Match returns 304 without a body. All errors use the common v1 JSON error envelope.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PublicContentOwner" },
+          { "$ref": "#/components/parameters/PublicContentRepository" },
+          { "$ref": "#/components/parameters/PublicContentPath" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "x-required-scopes": ["read:notes"],
+        "responses": {
+          "200": {
+            "description": "Verified UTF-8 bytes from the indexed text file.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" },
+              "X-File-SHA": {
+                "description": "Lowercase Git blob SHA-1 copied from the exact published tree entry.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              },
+              "X-Repository": {
+                "description": "Exact owner/repository pair resolved from the published repository index.",
+                "schema": { "type": "string", "maxLength": 201 }
+              },
+              "X-Repository-Branch": {
+                "description": "Repository branch from the validated tree record.",
+                "schema": { "type": "string", "maxLength": 255 }
+              },
+              "X-Repository-Commit-SHA": {
+                "description": "Optional 40-character commit SHA pinned in the validated index.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              }
+            },
+            "content": {
+              "text/markdown; charset=utf-8": {
+                "schema": { "type": "string" },
+                "example": "# Synthetic indexed note\n\nThis fixture contains no real repository data.\n"
+              },
+              "text/plain; charset=utf-8": {
+                "schema": { "type": "string" },
+                "example": "Synthetic indexed plain text.\n"
+              },
+              "text/html; charset=utf-8": {
+                "schema": { "type": "string" },
+                "example": "<!doctype html><title>Synthetic precompiled content</title>"
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/public-media": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getIndexedPublicMedia",
+        "summary": "Get one indexed public media file",
+        "description": "Requires exactly one owner, repo, and path query parameter and uses the same exact, case-sensitive enabled github_repositories plus corresponding-tree lookup as GET /public-content. Do not construct an upstream URL or issue an upstream request until both index matches succeed. MIME type is selected only from the indexed path's supported extension; no caller-provided MIME or upstream URL is accepted. Supported extensions and media types: bmp image/bmp; gif image/gif; ico image/vnd.microsoft.icon; jpeg/jpg image/jpeg; png image/png; svg image/svg+xml; webp image/webp; flac audio/flac; m4a audio/mp4; mp3 audio/mpeg; ogg audio/ogg; wav audio/wav; mkv video/x-matroska; mov video/quicktime; mp4 video/mp4; webm video/webm; pdf application/pdf; doc application/msword; docx application/vnd.openxmlformats-officedocument.wordprocessingml.document; ppt application/vnd.ms-powerpoint; pptx application/vnd.openxmlformats-officedocument.presentationml.presentation; xls application/vnd.ms-excel; xlsx application/vnd.openxmlformats-officedocument.spreadsheetml.sheet. Images, audio, video, and PDF are inline; Office document formats are attachments. Non-LFS media bytes are limited to 32 MiB and fetched with a 20-second upstream timeout. LFS pointer blobs must match the indexed Git blob identity; the pointer must have the Git LFS v1 form, a SHA-256 OID and a safe-integer size. LFS bytes are fetched from the matching GitHub media object, with its OID, declared length, and any returned byte range verified; no caller-supplied source is used. LFS has no additional configured object-size limit beyond the validated pointer size and bounded range/timeout behavior. GET supports one bytes range: a satisfiable range returns 206 and Content-Range; an unsatisfiable range returns 416 and Content-Range: bytes */<size>. Unsupported or malformed multi-range syntax is ignored and returns the full 200 representation. If-Range is honored only when it exactly matches the current strong ETag; otherwise Range is ignored. HEAD performs the same indexed lookup and returns full-representation metadata with no body; Range is not applied to HEAD. ETag identifies the complete resource and X-Content-SHA256 identifies the exact response bytes; X-File-SHA is the indexed Git blob SHA-1. All error bodies use the common v1 JSON error envelope.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PublicContentOwner" },
+          { "$ref": "#/components/parameters/PublicContentRepository" },
+          { "$ref": "#/components/parameters/PublicContentPath" },
+          { "$ref": "#/components/parameters/IfNoneMatch" },
+          { "$ref": "#/components/parameters/PublicRange" },
+          { "$ref": "#/components/parameters/PublicIfRange" }
+        ],
+        "x-required-scopes": ["read:media"],
+        "responses": {
+          "200": {
+            "description": "Complete verified media representation.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" },
+              "X-File-SHA": {
+                "description": "Lowercase Git blob SHA-1 copied from the exact published tree entry.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              },
+              "X-Repository": {
+                "description": "Exact owner/repository pair resolved from the published repository index.",
+                "schema": { "type": "string", "maxLength": 201 }
+              },
+              "Accept-Ranges": {
+                "description": "Byte range support.",
+                "schema": { "type": "string", "const": "bytes" }
+              },
+              "Content-Length": {
+                "description": "Length in bytes of the complete representation.",
+                "schema": { "type": "integer", "minimum": 0 }
+              },
+              "Content-Disposition": {
+                "description": "Inline for images/audio/video/PDF; attachment for Office formats.",
+                "schema": { "type": "string", "enum": ["inline", "attachment"] }
+              }
+            },
+            "content": {
+              "image/bmp": { "schema": { "type": "string", "format": "binary" } },
+              "image/gif": { "schema": { "type": "string", "format": "binary" } },
+              "image/vnd.microsoft.icon": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/svg+xml": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } },
+              "audio/flac": { "schema": { "type": "string", "format": "binary" } },
+              "audio/mp4": { "schema": { "type": "string", "format": "binary" } },
+              "audio/mpeg": { "schema": { "type": "string", "format": "binary" } },
+              "audio/ogg": { "schema": { "type": "string", "format": "binary" } },
+              "audio/wav": { "schema": { "type": "string", "format": "binary" } },
+              "video/x-matroska": { "schema": { "type": "string", "format": "binary" } },
+              "video/quicktime": { "schema": { "type": "string", "format": "binary" } },
+              "video/mp4": { "schema": { "type": "string", "format": "binary" } },
+              "video/webm": { "schema": { "type": "string", "format": "binary" } },
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/msword": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-powerpoint": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-excel": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "206": {
+            "description": "Verified partial representation for one satisfiable byte range.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" },
+              "X-File-SHA": {
+                "description": "Lowercase Git blob SHA-1 copied from the exact published tree entry.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              },
+              "Accept-Ranges": { "schema": { "type": "string", "const": "bytes" } },
+              "Content-Range": {
+                "description": "Byte offsets and complete representation size, for example bytes 0-3/8.",
+                "schema": { "type": "string", "pattern": "^bytes [0-9]+-[0-9]+/[0-9]+$" }
+              },
+              "Content-Length": { "schema": { "type": "integer", "minimum": 1 } }
+            },
+            "content": {
+              "image/bmp": { "schema": { "type": "string", "format": "binary" } },
+              "image/gif": { "schema": { "type": "string", "format": "binary" } },
+              "image/vnd.microsoft.icon": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/svg+xml": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } },
+              "audio/flac": { "schema": { "type": "string", "format": "binary" } },
+              "audio/mp4": { "schema": { "type": "string", "format": "binary" } },
+              "audio/mpeg": { "schema": { "type": "string", "format": "binary" } },
+              "audio/ogg": { "schema": { "type": "string", "format": "binary" } },
+              "audio/wav": { "schema": { "type": "string", "format": "binary" } },
+              "video/x-matroska": { "schema": { "type": "string", "format": "binary" } },
+              "video/quicktime": { "schema": { "type": "string", "format": "binary" } },
+              "video/mp4": {
+                "schema": { "type": "string", "format": "binary" },
+                "examples": {
+                  "synthetic": {
+                    "summary": "First four bytes of the synthetic 8-byte media fixture",
+                    "value": "AAECAw=="
+                  }
+                }
+              },
+              "video/webm": { "schema": { "type": "string", "format": "binary" } },
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/msword": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-powerpoint": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-excel": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "416": {
+            "description": "The requested byte range cannot be satisfied; no media bytes are returned.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Accept-Ranges": { "schema": { "type": "string", "const": "bytes" } },
+              "Content-Range": {
+                "description": "Unsatisfied range and complete representation size, for example bytes */8.",
+                "schema": { "type": "string", "pattern": "^bytes \\*/[0-9]+$" }
+              }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "head": {
+        "tags": ["Public content"],
+        "operationId": "headIndexedPublicMedia",
+        "summary": "Get indexed public media metadata",
+        "description": "Performs the exact same enabled-index lookup and supported-extension validation as GET /public-media, returns the full-representation response headers, and never returns a body. Range is not applied to HEAD; If-None-Match may return 304. Owner, repo, and path each must occur exactly once.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PublicContentOwner" },
+          { "$ref": "#/components/parameters/PublicContentRepository" },
+          { "$ref": "#/components/parameters/PublicContentPath" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "x-required-scopes": ["read:media"],
+        "responses": {
+          "200": {
+            "description": "Full-representation metadata; response body is empty.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/PublicCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" },
+              "X-File-SHA": { "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" } },
+              "X-Repository": { "schema": { "type": "string", "maxLength": 201 } },
+              "Accept-Ranges": { "schema": { "type": "string", "const": "bytes" } },
+              "Content-Length": { "schema": { "type": "integer", "minimum": 0 } },
+              "Content-Type": {
+                "description": "One of the supported media types documented for GET /public-media.",
+                "schema": { "type": "string", "enum": ["image/bmp", "image/gif", "image/vnd.microsoft.icon", "image/jpeg", "image/png", "image/svg+xml", "image/webp", "audio/flac", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "video/x-matroska", "video/quicktime", "video/mp4", "video/webm", "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] }
+              },
+              "Content-Disposition": { "schema": { "type": "string", "enum": ["inline", "attachment"] } }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/telemetry/page-view": {
+      "post": {
+        "tags": ["Telemetry"],
+        "operationId": "recordPublicPageView",
+        "summary": "Record an allowlisted public page view",
+        "description": "Accepts only the exact current public route allowlist: /, /lowersecondary, /science, /commerce, /humanities, and /developers. No query string, fragment, normalized alias, or other route is accepted. The JSON request body is limited to 1024 bytes. Invalid JSON, missing/non-string route, or a route outside the allowlist returns the common BAD_REQUEST error envelope; an oversized body returns PAYLOAD_TOO_LARGE; a telemetry persistence failure returns SERVICE_UNAVAILABLE. A successful record returns 204 with no body.",
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 1024,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PageViewRequest" },
+              "examples": {
+                "synthetic": { "externalValue": "./fixtures/page-view-success.json" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Page view recorded; response body is empty."
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
     }
   },
   "components": {
@@ -1479,6 +1818,51 @@
         "required": true,
         "description": "Chat room identifier; only the global room is supported.",
         "schema": { "type": "string", "const": "global" }
+      },
+      "PublicTreeGroup": {
+        "name": "group",
+        "in": "path",
+        "required": true,
+        "description": "Published tree group slug. Each value selects the matching <group>-tree index.",
+        "schema": {
+          "type": "string",
+          "enum": ["commerce", "developer", "humanities", "lowersecondary", "science"]
+        }
+      },
+      "PublicContentOwner": {
+        "name": "owner",
+        "in": "query",
+        "required": true,
+        "description": "GitHub owner from the published repository index. Supply this query parameter exactly once; repeated occurrences are rejected.",
+        "schema": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9_.-]+$" }
+      },
+      "PublicContentRepository": {
+        "name": "repo",
+        "in": "query",
+        "required": true,
+        "description": "Repository name from the published repository index, not an owner/repository URL. Supply this query parameter exactly once; repeated occurrences are rejected.",
+        "schema": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9_.-]+$" }
+      },
+      "PublicContentPath": {
+        "name": "path",
+        "in": "query",
+        "required": true,
+        "description": "Repository-relative path from the matching published tree entry. Supply this parameter exactly once. Maximum 1024 characters; reject empty, absolute, NUL-containing, or dot/dot-dot path segments. It is not a URL and cannot select a remote host.",
+        "schema": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      },
+      "PublicRange": {
+        "name": "Range",
+        "in": "header",
+        "required": false,
+        "description": "Accept any Range header string up to 128 characters. The server supports one byte range only (for example bytes=0-1023 or bytes=-512). Invalid or multi-range syntax, including malformed and comma-separated values, is ignored and the complete 200 response is returned.",
+        "schema": { "type": "string", "maxLength": 128 }
+      },
+      "PublicIfRange": {
+        "name": "If-Range",
+        "in": "header",
+        "required": false,
+        "description": "A strong ETag. The byte range is honored only when this value exactly matches the current ETag; otherwise the complete representation is returned. HTTP-date validators are not used.",
+        "schema": { "type": "string", "maxLength": 512 }
       }
     },
     "headers": {
@@ -2944,6 +3328,85 @@
           "minimumClientVersion": { "$ref": "#/components/schemas/SemVer" },
           "updatedAt": { "type": "string", "format": "date-time", "readOnly": true },
           "updatedBy": { "type": "string", "maxLength": 128, "readOnly": true }
+        }
+      },
+      "PublicRepositoryIndex": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schemaVersion", "entries"],
+        "properties": {
+          "schemaVersion": { "type": "integer", "const": 1 },
+          "entries": {
+            "type": "object",
+            "description": "Keys are exact owner/repository strings such as synthetic-owner/synthetic-repo.",
+            "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+            "additionalProperties": { "$ref": "#/components/schemas/PublicRepositoryLookupRecord" }
+          }
+        }
+      },
+      "PublicRepositoryLookupRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "branch", "classOrStream", "commitSha", "id", "lfs", "mdxStyledRendering",
+          "name", "owner", "pages", "priority", "repoName", "root"
+        ],
+        "properties": {
+          "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "classOrStream": { "type": "string", "enum": ["commerce", "developer", "humanities", "lowersecondary", "science"] },
+          "commitSha": { "type": ["string", "null"], "pattern": "^[A-Fa-f0-9]{40}$" },
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "lfs": { "type": "boolean" },
+          "mdxStyledRendering": { "type": "boolean" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "owner": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "pages": { "type": "boolean" },
+          "priority": { "type": ["number", "null"] },
+          "repoName": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "root": { "type": "string", "maxLength": 1024 }
+        }
+      },
+      "PublicTreeIndex": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schemaVersion", "entries"],
+        "properties": {
+          "schemaVersion": { "type": "integer", "const": 1 },
+          "entries": {
+            "type": "object",
+            "description": "Keys are exact owner/repository/repository-relative-path tuples.",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}/.+$",
+              "maxLength": 1226
+            },
+            "additionalProperties": { "$ref": "#/components/schemas/PublicFileLookupRecord" }
+          }
+        }
+      },
+      "PublicFileLookupRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["branch", "commitSha", "fileName", "filePath", "fileSha", "repository", "repositoryId", "root"],
+        "properties": {
+          "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "commitSha": { "type": ["string", "null"], "pattern": "^[A-Fa-f0-9]{40}$" },
+          "fileName": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "filePath": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "fileSha": { "type": "string", "pattern": "^[A-Fa-f0-9]{40}$", "description": "Git blob SHA-1 for the indexed file or LFS pointer blob." },
+          "repository": { "type": "string", "minLength": 3, "maxLength": 201 },
+          "repositoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "root": { "type": "string", "maxLength": 1024 }
+        }
+      },
+      "PageViewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["route"],
+        "properties": {
+          "route": {
+            "type": "string",
+            "enum": ["/", "/lowersecondary", "/science", "/commerce", "/humanities", "/developers"]
+          }
         }
       }
     }

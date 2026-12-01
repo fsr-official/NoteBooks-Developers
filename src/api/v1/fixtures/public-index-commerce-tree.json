@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "entries": {
+    "synthetic-owner/synthetic-repo/notes/example.md": {
+      "branch": "main",
+      "commitSha": "0123456789abcdef0123456789abcdef01234567",
+      "fileName": "example.md",
+      "filePath": "notes/example.md",
+      "fileSha": "66b70b768fd3da2f52a4e2738c0e2842e8433ad0",
+      "repository": "synthetic-owner/synthetic-repo",
+      "repositoryId": "synthetic-repo-001",
+      "root": "notes"
+    },
+    "synthetic-owner/synthetic-repo/media/sample.mp4": {
+      "branch": "main",
+      "commitSha": "0123456789abcdef0123456789abcdef01234567",
+      "fileName": "sample.mp4",
+      "filePath": "media/sample.mp4",
+      "fileSha": "e0d84f457d2b5c802ecd286e7e576365d94af3b9",
+      "repository": "synthetic-owner/synthetic-repo",
+      "repositoryId": "synthetic-repo-001",
+      "root": "notes"
+    },
+    "synthetic-owner/synthetic-repo/media/large.mp4": {
+      "branch": "main",
+      "commitSha": "0123456789abcdef0123456789abcdef01234567",
+      "fileName": "large.mp4",
+      "filePath": "media/large.mp4",
+      "fileSha": "af2406fe774c464c7069aa6a5619dc63b44d7cea",
+      "repository": "synthetic-owner/synthetic-repo",
+      "repositoryId": "synthetic-repo-001",
+      "root": "notes"
+    }
+  }
+}

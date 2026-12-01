@@ -1,0 +1,44 @@
+{
+  "invalidJson": {
+    "status": 400,
+    "response": {
+      "error": {
+        "code": "BAD_REQUEST",
+        "message": "Request body must be valid JSON.",
+        "requestId": "123e4567-e89b-42d3-a456-426614174002"
+      }
+    }
+  },
+  "routeOutsideAllowlist": {
+    "status": 400,
+    "request": { "route": "/science/chapter-one" },
+    "response": {
+      "error": {
+        "code": "BAD_REQUEST",
+        "message": "Route is not in the public page-view allowlist.",
+        "requestId": "123e4567-e89b-42d3-a456-426614174003"
+      }
+    }
+  },
+  "bodyTooLarge": {
+    "status": 413,
+    "response": {
+      "error": {
+        "code": "PAYLOAD_TOO_LARGE",
+        "message": "Request body exceeds 1024 bytes.",
+        "requestId": "123e4567-e89b-42d3-a456-426614174004"
+      }
+    }
+  },
+  "telemetryUnavailable": {
+    "status": 503,
+    "request": { "route": "/science" },
+    "response": {
+      "error": {
+        "code": "SERVICE_UNAVAILABLE",
+        "message": "Unable to record page view.",
+        "requestId": "123e4567-e89b-42d3-a456-426614174005"
+      }
+    }
+  }
+}
