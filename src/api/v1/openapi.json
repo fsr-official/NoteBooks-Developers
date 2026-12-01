@@ -157,6 +157,97 @@
         }
       }
     },
+    "/chapter-bundles/{id}": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getChapterBundleV3",
+        "summary": "Get a typed schema-v3 chapter bundle",
+        "description": "Returns the exact schema-v3 ChapterBundle data document, separate from the existing /bundles/{id} compiled-JavaScript contract. The opaque id resolves only through an enabled catalog entry and is never interpreted as a repository path. The response is pinned to immutable sourceRevision. manifestSha256 is SHA-256 over the UTF-8 bytes of the RFC 8785 JSON Canonicalization Scheme representation of manifestEntry; bundleSha256 is SHA-256 over the UTF-8 bytes of the RFC 8785 canonical JSON representation of bundle. Both digests are lowercase hex. The response is limited to 10 MiB. The server validates the schema-v3 parser's cross-field glossary-reference and text-range invariants in addition to the structural schema. first-party-server clients must also pass signed-request verification.",
+        "x-required-scopes": ["read:notes"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/BundleId" },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immutable schema-v3 ChapterBundle and its pinned schema-v3 manifest entry.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": { "$ref": "#/components/headers/ImmutableCacheControl" },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChapterBundleDocument" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/chapter-bundle-v3.json" }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/desmos/{kind}": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getDesmosScript",
+        "summary": "Get an approved Desmos API script",
+        "description": "Returns the approved Desmos JavaScript API script through the Backend proxy for the requested 2d or 3d kind. The Desmos API key is held and used only server-side and is never included in the response, URL, or client configuration. The client downloads the script through its shared API client and verifies scriptSha256 against the UTF-8 bytes of script before loading it. The upstream response and this JSON representation are each limited to 5 MiB. Uses public conditional caching with a maximum age of 300 seconds; upstream failures use the common JSON error envelope. first-party-server clients must also pass signed-request verification.",
+        "x-required-scopes": ["read:notes"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "Desmos API script variant.",
+            "schema": { "type": "string", "enum": ["2d", "3d"] }
+          },
+          { "$ref": "#/components/parameters/IfNoneMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved Desmos JavaScript API script and its UTF-8 digest.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Cache-Control": {
+                "description": "Public script cache is bounded and revalidated; max-age must not exceed 300 seconds.",
+                "schema": { "type": "string", "example": "public, max-age=300, must-revalidate" }
+              },
+              "X-Content-SHA256": { "$ref": "#/components/headers/ContentSHA256" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DesmosScriptDocument" },
+                "examples": {
+                  "synthetic": { "externalValue": "./fixtures/desmos-script.json" }
+                }
+              }
+            }
+          },
+          "304": { "$ref": "#/components/responses/NotModified" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
     "/media/{path}": {
       "get": {
         "tags": ["Public content"],
@@ -1334,6 +1425,541 @@
           "path": { "type": "string", "minLength": 1, "maxLength": 512 },
           "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "mediaType": { "type": "string", "maxLength": 128 }
+        }
+      },
+      "ChapterBundleDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "sourceRevision", "manifestSha256", "manifestEntry", "bundleSha256", "bundle"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "description": "Opaque catalogued identifier; never a repository path."
+          },
+          "sourceRevision": { "type": "string", "pattern": "^[a-f0-9]{40,64}$" },
+          "manifestSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of RFC 8785 JCS canonical UTF-8 JSON bytes of manifestEntry."
+          },
+          "manifestEntry": { "$ref": "#/components/schemas/ChapterManifestEntryV3" },
+          "bundleSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 of RFC 8785 JCS canonical UTF-8 JSON bytes of bundle."
+          },
+          "bundle": {
+            "$ref": "#/components/schemas/ChapterBundleV3",
+            "description": "Typed schema-v3 ChapterBundle object. Its canonical JSON bytes are the input to bundleSha256."
+          }
+        }
+      },
+      "ChapterManifestEntryV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "bundle", "sourceShas"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "title": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "bundle": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.json$",
+            "description": "Schema-v3 manifest filename; must be exactly <id>.json."
+          },
+          "sourceShas": { "$ref": "#/components/schemas/ChapterSourceShasV3" }
+        }
+      },
+      "ChapterSourceShasV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["glossary", "notes", "cnotes"],
+        "properties": {
+          "glossary": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "notes": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "cnotes": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      },
+      "ChapterBundleV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schemaVersion", "id", "title", "rendererVersion", "sourceShas", "outline", "notes", "facts", "examples", "glossary", "diagrams", "desmos"],
+        "properties": {
+          "schemaVersion": { "const": 3 },
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "title": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "rendererVersion": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "sourceShas": { "$ref": "#/components/schemas/ChapterSourceShasV3" },
+          "outline": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChapterOutlineEntryV3" }
+          },
+          "notes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tree"],
+            "properties": { "tree": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } } }
+          },
+          "facts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChapterFactV3" }
+          },
+          "examples": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChapterExampleV3" }
+          },
+          "glossary": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/components/schemas/ChapterGlossaryEntryV3" }
+          },
+          "diagrams": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChapterDiagramV3" }
+          },
+          "desmos": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ChapterDesmosV3" }
+          }
+        }
+      },
+      "ChapterOutlineEntryV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "importance", "brief"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/ChapterOutlineIdV3" },
+          "title": { "type": "string" },
+          "importance": { "type": "integer", "minimum": 0, "maximum": 3 },
+          "brief": { "type": "string" }
+        }
+      },
+      "ChapterOutlineIdV3": {
+        "type": "string",
+        "description": "chapter-overview, SECTION-<digits>, or a numeric section id with two or three components.",
+        "pattern": "^(chapter-overview|SECTION-[0-9]+|[0-9]+\\.[0-9]+(\\.[0-9]+)?)$"
+      },
+      "ChapterFactV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sectionId", "brief", "points", "visuals", "glossaryRefs"],
+        "properties": {
+          "sectionId": { "$ref": "#/components/schemas/ChapterSectionIdV3" },
+          "brief": { "type": "string" },
+          "points": { "type": "array", "items": { "type": "string" } },
+          "visuals": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterVisualNodeV3" } },
+          "glossaryRefs": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["brief", "points"],
+            "properties": {
+              "brief": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterGlossaryMatchV3" } },
+              "points": { "type": "array", "items": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterGlossaryMatchV3" } } }
+            },
+            "description": "The points array length must equal the fact's points length. References must match non-common glossary terms or aliases at the declared text offsets."
+          }
+        }
+      },
+      "ChapterGlossaryMatchV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "termId"],
+        "properties": {
+          "start": { "type": "integer", "minimum": 0 },
+          "end": { "type": "integer", "minimum": 1 },
+          "termId": { "type": "string", "minLength": 1 }
+        },
+        "description": "Offsets are ordered, non-overlapping, within the referenced text, and identify the canonical term or one of its aliases."
+      },
+      "ChapterExampleV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "from", "concepts", "title", "question", "answer"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "from": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterSectionIdV3" } },
+          "concepts": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterSectionIdV3" } },
+          "title": { "type": "string" },
+          "question": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } },
+          "answer": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterSectionIdV3": {
+        "type": "string",
+        "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+      },
+      "ChapterGlossaryEntryV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term", "definition", "aliases", "common"],
+        "properties": {
+          "term": { "type": "string" },
+          "definition": { "type": "string" },
+          "aliases": { "type": "array", "items": { "type": "string" } },
+          "common": { "type": "boolean" }
+        }
+      },
+      "ChapterDiagramV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "source"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "kind": { "type": "string", "enum": ["mermaid", "tikz"] },
+          "source": { "type": "string" },
+          "title": { "type": "string" }
+        }
+      },
+      "ChapterDesmosV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "data"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "kind": { "type": "string", "enum": ["2d", "3d"] },
+          "data": { "$ref": "#/components/schemas/ChapterJsonValueV3" }
+        }
+      },
+      "ChapterVisualNodeV3": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ChapterDiagramVisualNodeV3" },
+          { "$ref": "#/components/schemas/ChapterDesmosVisualNodeV3" }
+        ]
+      },
+      "ChapterDiagramVisualNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Diagram" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "id", "kind"],
+            "properties": {
+              "name": { "const": "Diagram" },
+              "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "kind": { "type": "string", "enum": ["mermaid", "tikz"] },
+              "title": { "type": "string" }
+            }
+          }
+        }
+      },
+      "ChapterDesmosVisualNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Desmos" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "id", "kind", "data"],
+            "properties": {
+              "name": { "const": "Desmos" },
+              "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "kind": { "type": "string", "enum": ["2d", "3d"] },
+              "data": { "$ref": "#/components/schemas/ChapterJsonValueV3" }
+            }
+          }
+        }
+      },
+      "ChapterJsonValueV3": {
+        "anyOf": [
+          { "type": "null" },
+          { "type": "boolean" },
+          { "type": "number" },
+          { "type": "string" },
+          { "type": "array", "items": { "$ref": "#/components/schemas/ChapterJsonValueV3" } },
+          { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/ChapterJsonValueV3" } }
+        ]
+      },
+      "ChapterBlockNodeV3": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ChapterParagraphNodeV3" },
+          { "$ref": "#/components/schemas/ChapterHeadingNodeV3" },
+          { "$ref": "#/components/schemas/ChapterListNodeV3" },
+          { "$ref": "#/components/schemas/ChapterContainerNodeV3" },
+          { "$ref": "#/components/schemas/ChapterTableNodeV3" },
+          { "$ref": "#/components/schemas/ChapterTableRowNodeV3" },
+          { "$ref": "#/components/schemas/ChapterTableCellNodeV3" },
+          { "$ref": "#/components/schemas/ChapterThematicBreakNodeV3" },
+          { "$ref": "#/components/schemas/ChapterCodeBlockNodeV3" },
+          { "$ref": "#/components/schemas/ChapterMathBlockNodeV3" },
+          { "$ref": "#/components/schemas/ChapterImageNodeV3" },
+          { "$ref": "#/components/schemas/ChapterComponentNodeV3" }
+        ]
+      },
+      "ChapterInlineNodeV3": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ChapterInlineTextNodeV3" },
+          { "$ref": "#/components/schemas/ChapterInlineContainerNodeV3" },
+          { "$ref": "#/components/schemas/ChapterLinkNodeV3" },
+          { "$ref": "#/components/schemas/ChapterGlossaryRefNodeV3" }
+        ]
+      },
+      "ChapterInlineTextNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "value"],
+        "properties": {
+          "type": { "type": "string", "enum": ["text", "inlineCode", "mathInline"] },
+          "value": { "type": "string" }
+        }
+      },
+      "ChapterInlineContainerNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "children"],
+        "properties": {
+          "type": { "type": "string", "enum": ["emphasis", "strong"] },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterLinkNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "href", "children"],
+        "properties": {
+          "type": { "const": "link" },
+          "href": { "type": "string" },
+          "title": { "type": "string" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterGlossaryRefNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "termId", "children"],
+        "properties": {
+          "type": { "const": "glossaryRef" },
+          "termId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterParagraphNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "children"],
+        "properties": {
+          "type": { "const": "paragraph" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterHeadingNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "depth", "children"],
+        "properties": {
+          "type": { "const": "heading" },
+          "depth": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "id": {
+            "type": "string",
+            "pattern": "^(chapter-overview|[0-9]+\\.[0-9]+(\\.[0-9]+)?)$"
+          },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterListNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "ordered", "children"],
+        "properties": {
+          "type": { "const": "list" },
+          "ordered": { "type": "boolean" },
+          "start": { "type": "integer", "minimum": 1 },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterContainerNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "children"],
+        "properties": {
+          "type": { "type": "string", "enum": ["listItem", "blockquote"] },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterTableNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "align", "children"],
+        "properties": {
+          "type": { "const": "table" },
+          "align": { "type": "array", "items": { "type": ["string", "null"], "enum": ["left", "center", "right", null] } },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterTableRowNodeV3" } }
+        }
+      },
+      "ChapterTableRowNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "children"],
+        "properties": {
+          "type": { "const": "tableRow" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterTableCellNodeV3" } }
+        }
+      },
+      "ChapterTableCellNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "children"],
+        "properties": {
+          "type": { "const": "tableCell" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterInlineNodeV3" } }
+        }
+      },
+      "ChapterThematicBreakNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type"],
+        "properties": { "type": { "const": "thematicBreak" } }
+      },
+      "ChapterCodeBlockNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "value"],
+        "properties": {
+          "type": { "const": "codeBlock" },
+          "lang": { "type": "string" },
+          "value": { "type": "string" }
+        }
+      },
+      "ChapterMathBlockNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "value"],
+        "properties": {
+          "type": { "const": "mathBlock" },
+          "value": { "type": "string" }
+        }
+      },
+      "ChapterImageNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "src", "alt"],
+        "properties": {
+          "type": { "const": "image" },
+          "src": { "type": "string" },
+          "alt": { "type": "string" },
+          "title": { "type": "string" }
+        }
+      },
+      "ChapterComponentNodeV3": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ChapterCalloutNodeV3" },
+          { "$ref": "#/components/schemas/ChapterExampleComponentNodeV3" },
+          { "$ref": "#/components/schemas/ChapterDiagramComponentNodeV3" },
+          { "$ref": "#/components/schemas/ChapterDesmosComponentNodeV3" }
+        ]
+      },
+      "ChapterCalloutNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Callout" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "const": "Callout" },
+              "type": { "type": "string", "enum": ["example", "important", "note", "tip", "warning"] }
+            }
+          },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterExampleComponentNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Example" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "id", "from", "concepts", "title", "question", "answer"],
+            "properties": {
+              "name": { "const": "Example" },
+              "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "from": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterSectionIdV3" } },
+              "concepts": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterSectionIdV3" } },
+              "title": { "type": "string" },
+              "question": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } },
+              "answer": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+            }
+          },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterDiagramComponentNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Diagram" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "id", "kind"],
+            "properties": {
+              "name": { "const": "Diagram" },
+              "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "kind": { "type": "string", "enum": ["mermaid", "tikz"] },
+              "title": { "type": "string" }
+            }
+          },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "ChapterDesmosComponentNodeV3": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "props"],
+        "properties": {
+          "type": { "const": "component" },
+          "name": { "const": "Desmos" },
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "id", "kind", "data"],
+            "properties": {
+              "name": { "const": "Desmos" },
+              "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+              "kind": { "type": "string", "enum": ["2d", "3d"] },
+              "data": { "$ref": "#/components/schemas/ChapterJsonValueV3" }
+            }
+          },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/ChapterBlockNodeV3" } }
+        }
+      },
+      "DesmosScriptDocument": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "apiVersion", "scriptSha256", "script"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["2d", "3d"] },
+          "apiVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Non-empty upstream Desmos API release identifier for the approved script; the value is distinct from this Backend API's v1 path."
+          },
+          "scriptSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 over the UTF-8 bytes of script, not the JSON envelope."
+          },
+          "script": {
+            "type": "string",
+            "maxLength": 5242880,
+            "description": "Approved upstream JavaScript source, capped at 5 MiB by the proxy; no API key or credential is present."
+          }
         }
       },
       "Health": {

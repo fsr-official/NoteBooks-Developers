@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +15,11 @@ const fixtureSchemas = {
   "audit-event": "AuditEventPage",
   bundle: "BundleDocument",
   catalog: "CatalogPage",
+  "chapter-bundle-v3": "ChapterBundleDocument",
   "client-key": "ClientKeyMetadata",
   "client-registry": "ClientPage",
   error: "ErrorEnvelope",
+  "desmos-script": "DesmosScriptDocument",
   "feature-flags": "FeatureFlags",
   me: "Me",
   note: "NoteDocument",
@@ -29,6 +32,8 @@ const requiredOperations: Record<string, string[]> = {
   "/catalog": ["get"],
   "/notes/{id}": ["get"],
   "/bundles/{id}": ["get"],
+  "/chapter-bundles/{id}": ["get"],
+  "/desmos/{kind}": ["get"],
   "/media/{path}": ["get"],
   "/health": ["get"],
   "/version": ["get"],
@@ -89,6 +94,18 @@ function matchesType(value: unknown, type: string): boolean {
   }
 }
 
+function canonicalJson(value: JsonValue): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+
+  const entries = Object.entries(value).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+  return `{${entries.map(([key, child]) => `${JSON.stringify(key)}:${canonicalJson(child)}`).join(",")}}`;
+}
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
 function validateAgainstSchema(
   value: unknown,
   schema: Record<string, any>,
@@ -112,6 +129,15 @@ function validateAgainstSchema(
     );
     if (matchingBranches.length !== 1) {
       issues.push(`${location} must match exactly one oneOf branch; matched ${matchingBranches.length}`);
+    }
+  }
+
+  if (Array.isArray(schema.anyOf)) {
+    const matchingBranches = schema.anyOf.filter(
+      (part: Record<string, any>) => validateAgainstSchema(value, part, location).length === 0,
+    );
+    if (matchingBranches.length === 0) {
+      issues.push(`${location} must match at least one anyOf branch`);
     }
   }
 
@@ -313,14 +339,25 @@ describe("canonical v1 OpenAPI contract", () => {
       "Cache-Control": expect.any(Object),
     }));
 
-    for (const pathname of ["/catalog", "/notes/{id}", "/bundles/{id}", "/media/{path}", "/version"]) {
+    for (const pathname of [
+      "/catalog",
+      "/notes/{id}",
+      "/bundles/{id}",
+      "/chapter-bundles/{id}",
+      "/desmos/{kind}",
+      "/media/{path}",
+      "/version",
+    ]) {
       const operation = getOperation(pathname, "get");
       expect(operation.parameters).toContainEqual({ $ref: "#/components/parameters/IfNoneMatch" });
       expect(operation.responses["304"].$ref).toBe("#/components/responses/NotModified");
       expect(operation.responses["200"].headers.ETag.$ref).toBe("#/components/headers/ETag");
-      expect(operation.responses["200"].headers["Cache-Control"].$ref).toMatch(
-        /^#\/components\/headers\/(Public|Immutable)CacheControl$/,
-      );
+      const cacheControl = operation.responses["200"].headers["Cache-Control"];
+      if (pathname === "/desmos/{kind}") {
+        expect(cacheControl.schema.example).toMatch(/^public, max-age=300,/);
+      } else {
+        expect(cacheControl.$ref).toMatch(/^#\/components\/headers\/(Public|Immutable)CacheControl$/);
+      }
     }
 
     for (const pathname of ["/me/progress", "/me/settings"]) {
@@ -383,6 +420,78 @@ describe("canonical API fixtures", () => {
     expect(
       validateAgainstSchema({ ...chapter, id: "sample-mathematics/chapter-one" }, catalogEntrySchema, "slash-bearing chapter"),
     ).not.toEqual([]);
+  });
+
+  it("adds the typed schema-v3 chapter endpoint without changing the compiled bundle contract", () => {
+    const operation = getOperation("/chapter-bundles/{id}", "get");
+    const chapterDocument = loadFixture("chapter-bundle-v3") as any;
+    const chapterSchema = contract.components.schemas.ChapterBundleV3 as Record<string, any>;
+    const chapterParameter = resolveReference("#/components/parameters/BundleId") as any;
+
+    expect(operation["x-required-scopes"]).toEqual(["read:notes"]);
+    expect(operation.parameters).toContainEqual({ $ref: "#/components/parameters/BundleId" });
+    expect(operation.parameters).toContainEqual({ $ref: "#/components/parameters/IfNoneMatch" });
+    expect(operation.responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/ChapterBundleDocument");
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/ImmutableCacheControl");
+    expect(operation.description).toMatch(/separate from the existing \/bundles\/\{id\} compiled-JavaScript contract/i);
+    expect(operation.description).toMatch(/RFC 8785/);
+    expect(chapterParameter.schema.pattern).not.toContain("/");
+    expect(chapterDocument.id).toBe(chapterDocument.bundle.id);
+    expect(chapterDocument.manifestSha256).toBe(sha256(canonicalJson(chapterDocument.manifestEntry)));
+    expect(chapterDocument.bundleSha256).toBe(sha256(canonicalJson(chapterDocument.bundle)));
+    expect(chapterSchema.additionalProperties).toBe(false);
+    expect(chapterSchema.properties.schemaVersion.const).toBe(3);
+
+    const paragraph = {
+      type: "paragraph",
+      children: [{ type: "text", value: "Synthetic paragraph" }],
+    };
+    const withParagraph = structuredClone(chapterDocument);
+    withParagraph.bundle.notes.tree = [paragraph];
+    expect(validateAgainstSchema(withParagraph, contract.components.schemas.ChapterBundleDocument, "chapter"))
+      .toEqual([]);
+
+    const withUnknownNodeProperty = structuredClone(withParagraph);
+    withUnknownNodeProperty.bundle.notes.tree[0].extra = "not in schema";
+    expect(validateAgainstSchema(withUnknownNodeProperty, contract.components.schemas.ChapterBundleDocument, "chapter"))
+      .not.toEqual([]);
+
+    const wrongVersion = structuredClone(chapterDocument);
+    wrongVersion.bundle.schemaVersion = 2;
+    expect(validateAgainstSchema(wrongVersion, contract.components.schemas.ChapterBundleDocument, "chapter"))
+      .not.toEqual([]);
+
+    // The existing endpoint retains its distinct compiled-JavaScript document.
+    expect(getOperation("/bundles/{id}", "get").responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/BundleDocument");
+  });
+
+  it("defines the Desmos proxy response as a bounded, hashed public script without credentials", () => {
+    const operation = getOperation("/desmos/{kind}", "get");
+    const fixture = loadFixture("desmos-script") as any;
+    const responseSchema = contract.components.schemas.DesmosScriptDocument as Record<string, any>;
+    const kindParameter = operation.parameters.find((parameter: any) => parameter.name === "kind");
+    const cacheControl = operation.responses["200"].headers["Cache-Control"];
+
+    expect(operation["x-required-scopes"]).toEqual(["read:notes"]);
+    expect(kindParameter).toMatchObject({
+      in: "path",
+      required: true,
+      schema: { type: "string", enum: ["2d", "3d"] },
+    });
+    expect(operation.responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/DesmosScriptDocument");
+    expect(operation.parameters).toContainEqual({ $ref: "#/components/parameters/IfNoneMatch" });
+    expect(cacheControl.description).toMatch(/300 seconds/);
+    expect(operation.description).toMatch(/server-side.+never included in the response/i);
+    expect(operation.description).toMatch(/shared API client.+verifies scriptSha256/i);
+    expect(responseSchema.additionalProperties).toBe(false);
+    expect(responseSchema.properties.script.maxLength).toBe(5 * 1024 * 1024);
+    expect(fixture.scriptSha256).toBe(sha256(fixture.script));
+    expect(fixture).not.toHaveProperty("apiKey");
+    expect(JSON.stringify(fixture)).not.toMatch(/api[_-]?key|secret|credential/i);
   });
 
   it("contains no email-address or private-key material in synthetic fixtures", () => {
