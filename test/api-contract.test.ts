@@ -24,6 +24,9 @@ const fixtureSchemas = {
   me: "Me",
   note: "NoteDocument",
   progress: "UserProgress",
+  "public-index-repositories": "PublicRepositoryIndex",
+  "public-index-commerce-tree": "PublicTreeIndex",
+  "page-view-success": "PageViewRequest",
   settings: "UserSettings",
   "usage-page": "UsagePage",
 } as const;
@@ -56,6 +59,11 @@ const requiredOperations: Record<string, string[]> = {
   "/me/session": ["post"],
   "/me/ai-usage": ["get"],
   "/me/email-change/verification": ["post"],
+  "/public-indexes/repositories": ["get"],
+  "/public-indexes/{group}/tree": ["get"],
+  "/public-content": ["get"],
+  "/public-media": ["get", "head"],
+  "/telemetry/page-view": ["post"],
 };
 
 function resolveReference(reference: string): unknown {
@@ -248,6 +256,14 @@ function loadFixture(name: string): JsonValue {
 
 function getOperation(pathname: string, method: string): Record<string, any> {
   return contract.paths[pathname][method];
+}
+
+function getParameter(operation: Record<string, any>, name: string): Record<string, any> {
+  const parameter = operation.parameters
+    ?.map((item: Record<string, any>) => item.$ref ? resolveReference(item.$ref) : item)
+    .find((item: Record<string, any>) => item.name === name);
+  if (!parameter) throw new Error(`Missing OpenAPI parameter: ${name}`);
+  return parameter;
 }
 
 function getRequestSchema(operation: Record<string, any>): Record<string, any> {
@@ -482,7 +498,7 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(publicMessage.properties).not.toHaveProperty("accountId");
     expect(get.responses["200"].headers["Cache-Control"].$ref)
       .toBe("#/components/headers/ChatCacheControl");
-    expect(resolveReference("#/components/headers/ChatCacheControl").schema.example)
+    expect((resolveReference("#/components/headers/ChatCacheControl") as Record<string, any>).schema.example)
       .toMatch(/s-maxage=3/);
 
     expect(post.security).toEqual([{ ClientId: [], UserBearer: [] }]);
@@ -496,7 +512,7 @@ describe("canonical v1 OpenAPI contract", () => {
       .toBe("#/components/headers/PrivateCacheControl");
     expect(post.description).toMatch(/identity comes only from the verified account/i);
     expect(post.description).toMatch(/500 messages per room.+30 days/i);
-    expect(resolveReference(post.responses["429"].$ref).headers["Retry-After"]).toBeDefined();
+    expect((resolveReference(post.responses["429"].$ref) as Record<string, any>).headers["Retry-After"]).toBeDefined();
   });
 
   it("documents pre-auth rate limits without user identity or caller-supplied IP", () => {
@@ -632,6 +648,219 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(operation.description).toMatch(/requests the email change directly through Supabase Auth/i);
     expect(operation.description).toMatch(/do not log or return the email address or CAPTCHA token/i);
     expect(operation.description).toMatch(/secret remains server-side/i);
+  });
+
+  it("defines indexed public repository and file-tree lookup contracts", () => {
+    const repositories = getOperation("/public-indexes/repositories", "get");
+    const trees = getOperation("/public-indexes/{group}/tree", "get");
+    const content = getOperation("/public-content", "get");
+    const treeGroup = getParameter(trees, "group");
+    const repositoryIndex = contract.components.schemas.PublicRepositoryIndex as Record<string, any>;
+    const treeIndex = contract.components.schemas.PublicTreeIndex as Record<string, any>;
+    const repositoryRecord = resolveReference("#/components/schemas/PublicRepositoryLookupRecord") as Record<string, any>;
+    const fileRecord = resolveReference("#/components/schemas/PublicFileLookupRecord") as Record<string, any>;
+    const repositoryFixture = loadFixture("public-index-repositories") as any;
+    const treeFixture = loadFixture("public-index-commerce-tree") as any;
+
+    expect(repositories.operationId).toBe("getPublicRepositoryIndex");
+    expect(repositories.parameters ?? []).toEqual([]);
+    expect(repositories.responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/PublicRepositoryIndex");
+    expect(repositories["x-required-scopes"]).toEqual(["read:catalog"]);
+    expect(trees.operationId).toBe("getPublicTreeIndex");
+    expect(treeGroup).toMatchObject({
+      in: "path",
+      required: true,
+      schema: {
+        type: "string",
+        enum: ["commerce", "developer", "humanities", "lowersecondary", "science"],
+      },
+    });
+    expect(trees.responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/PublicTreeIndex");
+    expect(trees["x-required-scopes"]).toEqual(["read:catalog"]);
+
+    expect(repositoryIndex.properties.schemaVersion.const).toBe(1);
+    expect(repositoryIndex.properties.entries.propertyNames.pattern)
+      .toBe("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$");
+    expect(repositoryIndex.properties.entries.additionalProperties.$ref)
+      .toBe("#/components/schemas/PublicRepositoryLookupRecord");
+    expectStrictObjectSchema(repositoryRecord, [
+      "branch", "classOrStream", "commitSha", "id", "lfs", "mdxStyledRendering",
+      "name", "owner", "pages", "priority", "repoName", "root",
+    ]);
+    expect(treeIndex.properties.schemaVersion.const).toBe(1);
+    expect(treeIndex.properties.entries.additionalProperties.$ref)
+      .toBe("#/components/schemas/PublicFileLookupRecord");
+    expect(treeIndex.properties.entries.propertyNames).toMatchObject({
+      maxLength: 1226,
+      pattern: "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}/.+$",
+    });
+    expectStrictObjectSchema(fileRecord, [
+      "branch", "commitSha", "fileName", "filePath", "fileSha", "repository", "repositoryId", "root",
+    ]);
+    expect(fileRecord.properties.filePath.maxLength).toBe(1024);
+    expect(fileRecord.properties.fileSha.pattern).toBe("^[A-Fa-f0-9]{40}$");
+    expect(repositoryFixture.schemaVersion).toBe(1);
+    expect(repositoryFixture.entries["synthetic-owner/synthetic-repo"].classOrStream).toBe("commerce");
+    expect(treeFixture.schemaVersion).toBe(1);
+    expect(treeFixture.entries["synthetic-owner/synthetic-repo/notes/example.md"].filePath)
+      .toBe("notes/example.md");
+
+    const queryParameters = content.parameters.map((item: Record<string, any>) => resolveReference(item.$ref));
+    expect(queryParameters.map((item: Record<string, any>) => [item.name, item.in, item.required]))
+      .toEqual([["owner", "query", true], ["repo", "query", true], ["path", "query", true], ["If-None-Match", "header", false]]);
+    expect(getParameter(content, "owner").schema).toMatchObject({ minLength: 1, maxLength: 100 });
+    expect(getParameter(content, "repo").schema).toMatchObject({ minLength: 1, maxLength: 100 });
+    expect(getParameter(content, "path").schema).toMatchObject({ minLength: 1, maxLength: 1024 });
+    expect(getParameter(content, "path").description).toMatch(/reject empty, absolute, NUL-containing, or dot\/dot-dot path segments/i);
+    expect(content.description).toMatch(/duplicate or missing parameters are BAD_REQUEST/i);
+    expect(content.description).toMatch(/exact case-sensitive owner\/repo\/path tuple/i);
+    expect(content.description).toMatch(/Do not construct an upstream URL.+until both index matches succeed/i);
+    expect(content.description).toMatch(/never proxy caller-selected.+MIME types/i);
+    expect(content.responses["200"].content).toEqual(expect.objectContaining({
+      "text/markdown; charset=utf-8": expect.any(Object),
+      "text/plain; charset=utf-8": expect.any(Object),
+      "text/html; charset=utf-8": expect.any(Object),
+    }));
+    expect(content.responses["200"].headers).toEqual(expect.objectContaining({
+      ETag: expect.any(Object),
+      "X-Content-SHA256": expect.any(Object),
+      "X-File-SHA": expect.any(Object),
+    }));
+
+    const textFixture = loadFixture("public-content-text") as any;
+    expect(textFixture.owner).toBe("synthetic-owner");
+    expect(textFixture.repo).toBe("synthetic-repo");
+    expect(textFixture.path).toBe("notes/example.md");
+    expect(sha256(textFixture.content)).toBe(textFixture.xContentSha256);
+    expect(textFixture.etag).toBe(`"sha256:${textFixture.xContentSha256}"`);
+    expect(textFixture.xFileSha)
+      .toBe(treeFixture.entries["synthetic-owner/synthetic-repo/notes/example.md"].fileSha);
+  });
+
+  it("documents media allowlists, range responses, and bodyless HEAD metadata", () => {
+    const get = getOperation("/public-media", "get");
+    const head = getOperation("/public-media", "head");
+    const mediaFixture = loadFixture("public-media-metadata") as any;
+    const rangesFixture = loadFixture("public-media-ranges") as any;
+    const supportedTypes = mediaFixture.supportedMediaTypes.map((item: any) => item.contentType);
+    const getTypes = Object.keys(get.responses["200"].content);
+    const partialTypes = Object.keys(get.responses["206"].content);
+    const expectedTypes = [
+      "image/bmp", "image/gif", "image/vnd.microsoft.icon", "image/jpeg", "image/png", "image/svg+xml",
+      "image/webp", "audio/flac", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav",
+      "video/x-matroska", "video/quicktime", "video/mp4", "video/webm", "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.ms-powerpoint",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ];
+
+    expect(get.operationId).toBe("getIndexedPublicMedia");
+    expect(head.operationId).toBe("headIndexedPublicMedia");
+    expect(get["x-required-scopes"]).toEqual(["read:media"]);
+    expect(head["x-required-scopes"]).toEqual(["read:media"]);
+    expect(get.parameters.map((item: Record<string, any>) => (resolveReference(item.$ref) as Record<string, any>).name))
+      .toEqual(["owner", "repo", "path", "If-None-Match", "Range", "If-Range"]);
+    expect(head.parameters.map((item: Record<string, any>) => (resolveReference(item.$ref) as Record<string, any>).name))
+      .toEqual(["owner", "repo", "path", "If-None-Match"]);
+    expect(getParameter(get, "Range").schema).toMatchObject({ maxLength: 128 });
+    expect(getParameter(get, "Range").description).toMatch(/Invalid or multi-range.+ignored.+complete 200 response/i);
+    expect(getParameter(get, "If-Range").description).toMatch(/exactly matches the current ETag/i);
+
+    expect(getTypes).toEqual(expectedTypes);
+    expect(partialTypes).toEqual(expectedTypes);
+    expect(supportedTypes).toEqual(expectedTypes);
+    expect(head.responses["200"].content).toBeUndefined();
+    expect(head.responses["200"].description).toMatch(/body is empty/i);
+    expect(head.responses["200"].headers["Content-Type"].schema.enum).toEqual(expectedTypes);
+    expect(get.responses["200"].headers).toEqual(expect.objectContaining({
+      ETag: expect.any(Object),
+      "X-Content-SHA256": expect.any(Object),
+      "X-File-SHA": expect.any(Object),
+      "Accept-Ranges": expect.any(Object),
+      "Content-Length": expect.any(Object),
+      "Content-Disposition": expect.any(Object),
+    }));
+    expect(get.responses["200"].headers["Accept-Ranges"].schema.const).toBe("bytes");
+    expect(get.responses["200"].headers["Content-Disposition"].schema.enum).toEqual(["inline", "attachment"]);
+    expect(get.responses["206"].headers["Content-Range"].schema.pattern)
+      .toBe("^bytes [0-9]+-[0-9]+/[0-9]+$");
+    expect(get.responses["206"].headers["Accept-Ranges"].schema.const).toBe("bytes");
+    expect(get.responses["416"].headers["Content-Range"].schema.pattern).toBe("^bytes \\*/[0-9]+$");
+    expect(get.responses["416"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/ErrorEnvelope");
+    expect(get.responses["304"].$ref).toBe("#/components/responses/NotModified");
+    expect(get.description).toMatch(/32 MiB.+20-second upstream timeout/i);
+    expect(get.description).toMatch(/Git LFS v1.+SHA-256 OID.+safe-integer size/i);
+    expect(get.description).toMatch(/If-Range.+exactly matches the current strong ETag/i);
+    expect(get.description).toMatch(/HEAD.+no body.+Range is not applied to HEAD/i);
+
+    expect(mediaFixture.supportedMediaTypes.some((item: any) => item.extensions.includes("jpg") && item.contentType === "image/jpeg"))
+      .toBe(true);
+    expect(mediaFixture.supportedMediaTypes.filter((item: any) => item.disposition === "attachment")
+      .map((item: any) => item.contentType)).toEqual(expectedTypes.slice(-6));
+    expect(mediaFixture.limits).toMatchObject({ nonLfsMaxBytes: 32 * 1024 * 1024, upstreamTimeoutMs: 20_000 });
+    expect(mediaFixture.file.acceptRanges).toBe("bytes");
+    expect(mediaFixture.file.contentType).toBe("video/mp4");
+    expect(mediaFixture.file.disposition).toBe("inline");
+    expect(mediaFixture.file.etag).toBe(`"sha256:${mediaFixture.file.xContentSha256}"`);
+    expect(rangesFixture.partialResponse.status).toBe(206);
+    expect(rangesFixture.partialResponse.headers["Content-Range"]).toBe("bytes 0-3/8");
+    expect(rangesFixture.unsatisfiableResponse.status).toBe(416);
+    expect(rangesFixture.unsatisfiableResponse.headers["Content-Range"]).toBe("bytes */8");
+    expect(validateAgainstSchema(rangesFixture.unsatisfiableResponse.body, contract.components.schemas.ErrorEnvelope, "range error"))
+      .toEqual([]);
+    expect(createHash("sha256").update(Buffer.from(rangesFixture.partialResponse.bodyBase64, "base64")).digest("hex"))
+      .toBe(rangesFixture.partialResponse.headers["X-Content-SHA256"]);
+    expect(head.responses["200"].headers.ETag.$ref).toBe("#/components/headers/ETag");
+    expect(head.responses["200"].headers["X-Content-SHA256"].$ref).toBe("#/components/headers/ContentSHA256");
+    expect(head.responses["200"].headers["Accept-Ranges"].schema.const).toBe("bytes");
+  });
+
+  it("restricts page-view telemetry routes and declares success and error semantics", () => {
+    const operation = getOperation("/telemetry/page-view", "post");
+    const request = getRequestSchema(operation);
+    const success = loadFixture("page-view-success");
+    const errors = loadFixture("page-view-errors") as any;
+    const expectedRoutes = ["/", "/lowersecondary", "/science", "/commerce", "/humanities", "/developers"];
+
+    expect(operation.operationId).toBe("recordPublicPageView");
+    expect(operation.requestBody.required).toBe(true);
+    expect(operation.requestBody["x-max-body-bytes"]).toBe(1024);
+    expect(request.properties.route).toMatchObject({ type: "string", enum: expectedRoutes });
+    expect(validateAgainstSchema(success, request, "page-view request")).toEqual([]);
+    expect(validateAgainstSchema({ route: "/science/chapter-one" }, request, "non-allowlisted page-view route"))
+      .not.toEqual([]);
+    expect(operation.responses["204"].description).toMatch(/recorded.+response body is empty/i);
+    expect(operation.responses["204"].content).toBeUndefined();
+    expect(operation.responses["400"].$ref).toBe("#/components/responses/BadRequest");
+    expect(operation.responses["413"].$ref).toBe("#/components/responses/PayloadTooLarge");
+    expect(operation.responses["503"].$ref).toBe("#/components/responses/ServiceUnavailable");
+    expect(operation.description).toMatch(/exact current public route allowlist/i);
+    expect(operation.description).toMatch(/No query string, fragment, normalized alias/i);
+    expect(operation.description).toMatch(/Invalid JSON.+BAD_REQUEST.+oversized body.+PAYLOAD_TOO_LARGE.+persistence failure.+SERVICE_UNAVAILABLE/i);
+    expect(operation.description).toMatch(/limited to 1024 bytes/i);
+
+    for (const [fixtureName, expectedStatus, expectedCode] of [
+      ["invalidJson", 400, "BAD_REQUEST"],
+      ["routeOutsideAllowlist", 400, "BAD_REQUEST"],
+      ["bodyTooLarge", 413, "PAYLOAD_TOO_LARGE"],
+      ["telemetryUnavailable", 503, "SERVICE_UNAVAILABLE"],
+    ] as const) {
+      const fixture = errors[fixtureName];
+      expect(fixture.status).toBe(expectedStatus);
+      expect(validateAgainstSchema(fixture.response, contract.components.schemas.ErrorEnvelope, `${fixtureName} response`))
+        .toEqual([]);
+      expect(fixture.response.error.code).toBe(expectedCode);
+      expect(operation.responses[String(expectedStatus)]).toBeDefined();
+    }
+    expect(errors.routeOutsideAllowlist.request.route).not.toBe(request.properties.route.enum[0]);
+    expect(errors.bodyTooLarge.response.error.message).toMatch(/1024 bytes/i);
+    expect(errors.telemetryUnavailable.response.error.message).toMatch(/record page view/i);
   });
 
   it("uses a stable error envelope and shared conditional-cache validators", () => {
