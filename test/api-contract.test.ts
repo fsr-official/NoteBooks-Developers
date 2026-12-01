@@ -49,6 +49,13 @@ const requiredOperations: Record<string, string[]> = {
   "/admin/errors": ["get"],
   "/admin/audit": ["get"],
   "/admin/feature-flags": ["get", "put"],
+  "/ai/chat": ["post"],
+  "/chat/{room}/messages": ["get", "post"],
+  "/auth/rate-limit": ["post"],
+  "/me/profile": ["patch"],
+  "/me/session": ["post"],
+  "/me/ai-usage": ["get"],
+  "/me/email-change/verification": ["post"],
 };
 
 function resolveReference(reference: string): unknown {
@@ -243,6 +250,30 @@ function getOperation(pathname: string, method: string): Record<string, any> {
   return contract.paths[pathname][method];
 }
 
+function getRequestSchema(operation: Record<string, any>): Record<string, any> {
+  const reference = operation.requestBody.content["application/json"].schema.$ref as string;
+  return resolveReference(reference) as Record<string, any>;
+}
+
+function getResponseSchema(
+  operation: Record<string, any>,
+  status: string,
+): Record<string, any> {
+  const reference = operation.responses[status].content["application/json"].schema.$ref as string;
+  return resolveReference(reference) as Record<string, any>;
+}
+
+function expectStrictObjectSchema(
+  schema: Record<string, any>,
+  properties: string[],
+  required: string[] = properties,
+): void {
+  expect(schema.type).toBe("object");
+  expect(schema.additionalProperties).toBe(false);
+  expect(Object.keys(schema.properties).sort()).toEqual([...properties].sort());
+  expect(schema.required ?? []).toEqual(required);
+}
+
 function hasSecurityRequirement(
   operation: Record<string, any>,
   requiredSchemes: string[],
@@ -287,16 +318,25 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(contract.security).toEqual([{ ClientId: [] }]);
 
     for (const pathname of Object.keys(contract.paths)) {
-      const expectedBearer = pathname.startsWith("/admin/")
-        ? "AdminBearer"
-        : pathname === "/me" || pathname.startsWith("/me/")
-          ? "UserBearer"
-          : null;
       for (const [method, operation] of Object.entries(contract.paths[pathname] as Record<string, any>)) {
         if (["get", "post", "put", "patch", "delete"].includes(method)) {
+          const expectedBearer = pathname.startsWith("/admin/")
+            ? "AdminBearer"
+            : pathname === "/me" || pathname.startsWith("/me/")
+              ? "UserBearer"
+              : pathname === "/chat/{room}/messages" && method === "post"
+                ? "UserBearer"
+                : null;
           const security = operation.security ?? contract.security;
           if (expectedBearer === null) {
-            expect(security.some((requirement: Record<string, unknown>) => Object.hasOwn(requirement, "UserBearer") || Object.hasOwn(requirement, "AdminBearer"))).toBe(false);
+            if (pathname === "/ai/chat") {
+              expect(security).toEqual([
+                { ClientId: [] },
+                { ClientId: [], UserBearer: [] },
+              ]);
+            } else {
+              expect(security.some((requirement: Record<string, unknown>) => Object.hasOwn(requirement, "UserBearer") || Object.hasOwn(requirement, "AdminBearer"))).toBe(false);
+            }
           } else {
             expect(security.length).toBeGreaterThan(0);
             expect(security.every((requirement: Record<string, unknown>) =>
@@ -310,6 +350,248 @@ describe("canonical v1 OpenAPI contract", () => {
     const corsPolicy = contract["x-client-authentication"].originAndCors as string;
     expect(corsPolicy).toMatch(/CORS.+never authentication or authorization/i);
     expect(corsPolicy).toMatch(/app:\/\/.+not a secret or identity proof/i);
+  });
+
+  it("preserves the optional authenticated and anonymous AI chat contract", () => {
+    const operation = getOperation("/ai/chat", "post");
+    const request = getRequestSchema(operation);
+    const response = getResponseSchema(operation, "200");
+    const usage = resolveReference("#/components/schemas/AIChatUsage") as Record<string, any>;
+    const historyItem = request.properties.history.items;
+    const contextItem = request.properties.context.items;
+
+    expect(operation["x-required-scopes"]).toEqual(["read:notes"]);
+    expect(operation["x-conditional-required-scopes"]).toEqual({
+      when: "A verified user bearer is present",
+      scopes: ["user:data"],
+    });
+    expect(operation.security).toEqual([
+      { ClientId: [] },
+      { ClientId: [], UserBearer: [] },
+    ]);
+    expect(operation.requestBody["x-max-body-bytes"]).toBe(64 * 1024);
+    expectStrictObjectSchema(request, [
+      "tier", "message", "history", "context", "noteTitle", "webSearch", "visitorId",
+    ], ["tier", "message", "visitorId"]);
+    expect(request.properties.tier.enum).toEqual(["low", "medium", "high", "extra"]);
+    expect(request.properties.message).toMatchObject({ type: "string", minLength: 1, maxLength: 4000 });
+    expect(request.properties.visitorId).toMatchObject({ type: "string", format: "uuid" });
+    expect(request.properties.noteTitle.maxLength).toBe(300);
+    expect(request.properties.webSearch.type).toBe("boolean");
+    expect(request.properties.history.maxItems).toBe(6);
+    expect(request.properties.history["x-total-content-max-length"]).toBe(12000);
+    expectStrictObjectSchema(historyItem, ["role", "content"]);
+    expect(historyItem.properties.role.enum).toEqual(["user", "assistant"]);
+    expect(historyItem.properties.content.maxLength).toBe(4000);
+    expect(request.properties.context.maxItems).toBe(8);
+    expect(request.properties.context["x-total-text-max-length"]).toBe(12000);
+    expectStrictObjectSchema(contextItem, ["title", "text"]);
+    expect(contextItem.properties.title.maxLength).toBe(300);
+    expect(contextItem.properties.text.maxLength).toBe(12000);
+    expect(operation.description).toMatch(/anonymous callers may select only low/i);
+    expect(operation.description).toMatch(/trusted server request metadata/i);
+
+    expectStrictObjectSchema(response, ["answer", "usage", "model", "tier"]);
+    expect(response.properties.usage.$ref).toBe("#/components/schemas/AIChatUsage");
+    expectStrictObjectSchema(usage, ["promptTokens", "completionTokens", "requestsRemaining"]);
+    for (const counter of ["promptTokens", "completionTokens", "requestsRemaining"]) {
+      expect(usage.properties[counter]).toMatchObject({
+        type: "integer",
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER,
+      });
+    }
+    expect(response.properties.tier.enum).toEqual(["low", "medium", "high", "extra"]);
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(
+      validateAgainstSchema({ ...{ tier: "low", message: "x", visitorId: "123e4567-e89b-42d3-a456-426614174000" }, extra: true }, request, "AI request"),
+    ).not.toEqual([]);
+    expect(
+      validateAgainstSchema({ answer: "ok", usage: { promptTokens: 1, completionTokens: 1, requestsRemaining: 2 }, model: "model", tier: "low", extra: true }, response, "AI response"),
+    ).not.toEqual([]);
+  });
+
+  it("keeps public chat reads separate from authenticated chat writes", () => {
+    const get = getOperation("/chat/{room}/messages", "get");
+    const post = getOperation("/chat/{room}/messages", "post");
+    const getResponse = getResponseSchema(get, "200");
+    const postRequest = getRequestSchema(post);
+    const createdResponse = getResponseSchema(post, "201");
+    const roomParameter = resolveReference("#/components/parameters/ChatRoom") as Record<string, any>;
+    const publicMessage = resolveReference("#/components/schemas/ChatMessage") as Record<string, any>;
+
+    expect(get["x-required-scopes"]).toEqual(["read:notes"]);
+    expect(get.security ?? contract.security).toEqual([{ ClientId: [] }]);
+    expect(roomParameter.schema.const).toBe("global");
+    const after = get.parameters.find((parameter: Record<string, any>) => parameter.name === "after");
+    expect(after).toMatchObject({
+      in: "query",
+      required: false,
+      schema: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+    });
+    expectStrictObjectSchema(getResponse, ["messages"]);
+    expect(getResponse.properties.messages).toMatchObject({ type: "array", maxItems: 50 });
+    expect(getResponse.properties.messages.items.$ref).toBe("#/components/schemas/ChatMessage");
+    expectStrictObjectSchema(publicMessage, ["seq", "userName", "text", "createdAt"]);
+    expect(publicMessage.properties.seq).toMatchObject({ type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+    expect(publicMessage.properties.userName).toMatchObject({ minLength: 1, maxLength: 40 });
+    expect(publicMessage.properties.text).toMatchObject({ minLength: 1, maxLength: 500 });
+    expect(publicMessage.properties.createdAt).toMatchObject({ type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+    expect(publicMessage.properties.createdAt.description).toMatch(/Unix timestamp in milliseconds/i);
+    expect(publicMessage.properties).not.toHaveProperty("accountId");
+    expect(get.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/ChatCacheControl");
+    expect(resolveReference("#/components/headers/ChatCacheControl").schema.example)
+      .toMatch(/s-maxage=3/);
+
+    expect(post.security).toEqual([{ ClientId: [], UserBearer: [] }]);
+    expect(post["x-required-scopes"]).toEqual(["user:data"]);
+    expectStrictObjectSchema(postRequest, ["text"]);
+    expect(postRequest.properties.text).toMatchObject({ type: "string", minLength: 1, maxLength: 500 });
+    expect(postRequest.properties.text.description).toMatch(/normalize before validating/i);
+    expectStrictObjectSchema(createdResponse, ["message"]);
+    expect(createdResponse.properties.message.$ref).toBe("#/components/schemas/ChatMessage");
+    expect(post.responses["201"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(post.description).toMatch(/identity comes only from the verified account/i);
+    expect(post.description).toMatch(/500 messages per room.+30 days/i);
+    expect(resolveReference(post.responses["429"].$ref).headers["Retry-After"]).toBeDefined();
+  });
+
+  it("documents pre-auth rate limits without user identity or caller-supplied IP", () => {
+    const operation = getOperation("/auth/rate-limit", "post");
+    const request = getRequestSchema(operation);
+    const response = getResponseSchema(operation, "200");
+    const rateLimited = resolveReference(operation.responses["429"].$ref) as Record<string, any>;
+
+    expect(operation["x-required-scopes"]).toEqual([]);
+    expect(operation.security ?? contract.security).toEqual([{ ClientId: [] }]);
+    expectStrictObjectSchema(request, ["action"]);
+    expect(request.properties.action.enum).toEqual([
+      "email-signup",
+      "password-login",
+      "signup-code-resend",
+      "signup-code-verify",
+      "password-reset",
+    ]);
+    expect(request.properties).not.toHaveProperty("ip");
+    expectStrictObjectSchema(response, ["allowed"]);
+    expect(response.properties.allowed.const).toBe(true);
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(operation.responses["200"].headers["RateLimit-Limit"].$ref)
+      .toBe("#/components/headers/RateLimitLimit");
+    expect(operation.responses["200"].headers["RateLimit-Remaining"].$ref)
+      .toBe("#/components/headers/RateLimitRemaining");
+    expect(rateLimited.headers["Retry-After"]).toBeDefined();
+    expect(operation.description).toMatch(/email-signup \(5 per hour\)/);
+    expect(operation.description).toMatch(/password-login \(10 per 5 minutes\)/);
+    expect(operation.description).toMatch(/signup-code-resend \(3 per hour\)/);
+    expect(operation.description).toMatch(/signup-code-verify \(10 per 5 minutes\)/);
+    expect(operation.description).toMatch(/password-reset \(5 per hour\)/);
+    expect(operation.description).toMatch(/trusted server request metadata/i);
+  });
+
+  it("constrains profile updates and exposes only the resulting profile", () => {
+    const operation = getOperation("/me/profile", "patch");
+    const request = getRequestSchema(operation);
+    const response = getResponseSchema(operation, "200");
+
+    expect(operation.security).toEqual([{ ClientId: [], UserBearer: [] }]);
+    expect(operation["x-required-scopes"]).toEqual(["user:data"]);
+    expectStrictObjectSchema(request, ["accountId", "userName"], []);
+    expect(request.minProperties).toBe(1);
+    expect(request.properties.accountId).toMatchObject({
+      type: "string",
+      minLength: 3,
+      maxLength: 32,
+      pattern: "^[a-z0-9][a-z0-9_-]{2,31}$",
+    });
+    expect(request.properties.userName).toMatchObject({ type: "string", minLength: 1, maxLength: 40 });
+    expectStrictObjectSchema(response, ["accountId", "userName"]);
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(operation.responses["409"]).toBeDefined();
+    expect(operation.description).toMatch(/token subject determines ownership/i);
+    expect(operation.description).toMatch(/user-\[0-9a-f\]\{12\}/);
+    expect(operation.description).toMatch(/custom identifiers cannot be replaced/i);
+  });
+
+  it("binds session data to the verified account and omits credentials", () => {
+    const operation = getOperation("/me/session", "post");
+    const request = getRequestSchema(operation);
+    const response = getResponseSchema(operation, "200");
+
+    expect(operation.security).toEqual([{ ClientId: [], UserBearer: [] }]);
+    expect(operation["x-required-scopes"]).toEqual(["user:data"]);
+    expectStrictObjectSchema(request, ["sessionId"]);
+    expect(request.properties.sessionId).toMatchObject({ type: "string", format: "uuid" });
+    expectStrictObjectSchema(response, [
+      "authUserId", "userId", "userName", "githubUserId", "githubUsername", "needsSetup",
+    ]);
+    expect(response.properties.authUserId.format).toBe("uuid");
+    expect(response.properties.needsSetup.type).toBe("boolean");
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(operation.description).toMatch(/bind sessionId to the verified user/i);
+    expect(operation.description).toMatch(/verified Supabase Auth identity data/i);
+    expect(operation.description).toMatch(/never authorization input/i);
+    expect(JSON.stringify(response)).not.toMatch(/accessToken|refreshToken|secret/i);
+  });
+
+  it("returns only strict non-negative safe-integer AI usage for the bearer user", () => {
+    const operation = getOperation("/me/ai-usage", "get");
+    const response = getResponseSchema(operation, "200");
+    const counters = [
+      "month_requests",
+      "month_prompt_tokens",
+      "month_completion_tokens",
+      "all_time_requests",
+      "all_time_prompt_tokens",
+      "all_time_completion_tokens",
+    ];
+
+    expect(operation.security).toEqual([{ ClientId: [], UserBearer: [] }]);
+    expect(operation["x-required-scopes"]).toEqual(["user:data"]);
+    expect(operation.parameters ?? []).toEqual([]);
+    expectStrictObjectSchema(response, counters);
+    for (const counter of counters) {
+      expect(response.properties[counter]).toMatchObject({
+        type: "integer",
+        minimum: 0,
+        maximum: Number.MAX_SAFE_INTEGER,
+      });
+    }
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(operation.description).toMatch(/only the authenticated user's summary/i);
+    expect(operation.description).toMatch(/no account identifier.+query parameter/i);
+  });
+
+  it("limits email-change verification to a bounded captcha confirmation", () => {
+    const operation = getOperation("/me/email-change/verification", "post");
+    const request = getRequestSchema(operation);
+    const response = getResponseSchema(operation, "200");
+
+    expect(operation.security).toEqual([{ ClientId: [], UserBearer: [] }]);
+    expect(operation["x-required-scopes"]).toEqual(["user:data"]);
+    expectStrictObjectSchema(request, ["captchaToken"]);
+    expect(request.properties.captchaToken).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 2048,
+    });
+    expect(request.properties.captchaToken.description).toMatch(/never log or return/i);
+    expectStrictObjectSchema(response, ["verified"]);
+    expect(response.properties.verified.const).toBe(true);
+    expect(operation.responses["200"].headers["Cache-Control"].$ref)
+      .toBe("#/components/headers/PrivateCacheControl");
+    expect(operation.description).toMatch(/configured application hostname.+email-change action/i);
+    expect(operation.description).toMatch(/3 requests per hour/i);
+    expect(operation.description).toMatch(/requests the email change directly through Supabase Auth/i);
+    expect(operation.description).toMatch(/do not log or return the email address or CAPTCHA token/i);
+    expect(operation.description).toMatch(/secret remains server-side/i);
   });
 
   it("uses a stable error envelope and shared conditional-cache validators", () => {
