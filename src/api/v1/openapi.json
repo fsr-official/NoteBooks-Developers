@@ -2346,7 +2346,13 @@
         "required": ["message", "history", "context", "noteTitle", "webSearch", "visitorId"],
         "properties": {
           "tier": { "type": "string", "enum": ["low", "medium", "high", "extra"], "default": "low" },
-          "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "pattern": "\\S",
+            "description": "Must contain at least one non-whitespace character after trimming; the 4000-character maximum applies before trimming."
+          },
           "history": {
             "type": "array",
             "maxItems": 6,
