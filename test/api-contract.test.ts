@@ -359,6 +359,17 @@ describe("canonical v1 OpenAPI contract", () => {
     const usage = resolveReference("#/components/schemas/AIChatUsage") as Record<string, any>;
     const historyItem = request.properties.history.items;
     const contextItem = request.properties.context.items;
+    const requiredPayloadFields = [
+      "message", "history", "context", "noteTitle", "webSearch", "visitorId",
+    ];
+    const requestWithoutTier = {
+      message: "question",
+      history: [],
+      context: [],
+      noteTitle: "Example note",
+      webSearch: false,
+      visitorId: "123e4567-e89b-42d3-a456-426614174000",
+    };
 
     expect(operation["x-required-scopes"]).toEqual(["read:notes"]);
     expect(operation["x-conditional-required-scopes"]).toEqual({
@@ -372,7 +383,19 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(operation.requestBody["x-max-body-bytes"]).toBe(64 * 1024);
     expectStrictObjectSchema(request, [
       "tier", "message", "history", "context", "noteTitle", "webSearch", "visitorId",
-    ], ["tier", "message", "visitorId"]);
+    ], requiredPayloadFields);
+    expect(request.properties.tier).toMatchObject({
+      type: "string",
+      enum: ["low", "medium", "high", "extra"],
+      default: "low",
+    });
+    expect(validateAgainstSchema(requestWithoutTier, request, "AI request")).toEqual([]);
+    for (const field of requiredPayloadFields) {
+      const requestMissingField = { ...requestWithoutTier };
+      delete requestMissingField[field as keyof typeof requestWithoutTier];
+      expect(validateAgainstSchema(requestMissingField, request, "AI request"))
+        .toContain(`AI request.${field} is required`);
+    }
     expect(request.properties.tier.enum).toEqual(["low", "medium", "high", "extra"]);
     expect(request.properties.message).toMatchObject({ type: "string", minLength: 1, maxLength: 4000 });
     expect(request.properties.visitorId).toMatchObject({ type: "string", format: "uuid" });
@@ -388,7 +411,7 @@ describe("canonical v1 OpenAPI contract", () => {
     expectStrictObjectSchema(contextItem, ["title", "text"]);
     expect(contextItem.properties.title.maxLength).toBe(300);
     expect(contextItem.properties.text.maxLength).toBe(12000);
-    expect(operation.description).toMatch(/anonymous callers may select only low/i);
+    expect(operation.description).toMatch(/anonymous callers may (?:select|use) only low/i);
     expect(operation.description).toMatch(/trusted server request metadata/i);
 
     expectStrictObjectSchema(response, ["answer", "usage", "model", "tier"]);
@@ -405,7 +428,7 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(operation.responses["200"].headers["Cache-Control"].$ref)
       .toBe("#/components/headers/PrivateCacheControl");
     expect(
-      validateAgainstSchema({ ...{ tier: "low", message: "x", visitorId: "123e4567-e89b-42d3-a456-426614174000" }, extra: true }, request, "AI request"),
+      validateAgainstSchema({ ...requestWithoutTier, tier: "low", extra: true }, request, "AI request"),
     ).not.toEqual([]);
     expect(
       validateAgainstSchema({ answer: "ok", usage: { promptTokens: 1, completionTokens: 1, requestsRemaining: 2 }, model: "model", tier: "low", extra: true }, response, "AI response"),
