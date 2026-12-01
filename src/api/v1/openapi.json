@@ -356,7 +356,7 @@
         "tags": ["Public content"],
         "operationId": "postAiChat",
         "summary": "Generate an AI response for a public client",
-        "description": "Requires a registered public client with read:notes. A Supabase bearer is optional for anonymous low-tier use; when supplied it must be server-verified. Anonymous callers may select only low. Authenticated use of any tier requires user:data, and account identity is derived only from the verified token. The request body is limited to 65536 bytes. history has at most 6 entries, each content is at most 4000 characters and their combined content is at most 12000 characters. context has at most 8 sections, each title is at most 300 characters, each text is at most 12000 characters, and combined section text is at most 12000 characters. Enforce aggregate limits after parsing. Derive rate-limit IP only from trusted server request metadata. Provider credentials remain server-side; never log request content, bearer tokens, visitorId, or provider credentials.",
+        "description": "Requires a registered public client with read:notes. message, history, context, noteTitle, webSearch, and visitorId are required. tier is optional and defaults to low. A Supabase bearer is optional for anonymous low-tier use; when supplied it must be server-verified. Anonymous callers may use only low. Authenticated use of any tier requires user:data, and account identity is derived only from the verified token. The request body is limited to 65536 bytes. history has at most 6 entries, each content is at most 4000 characters and their combined content is at most 12000 characters. context has at most 8 sections, each title is at most 300 characters, each text is at most 12000 characters, and combined section text is at most 12000 characters. Enforce aggregate limits after parsing. Derive rate-limit IP only from trusted server request metadata. Provider credentials remain server-side; never log request content, bearer tokens, visitorId, or provider credentials.",
         "security": [
           { "ClientId": [] },
           { "ClientId": [], "UserBearer": [] }
@@ -2343,9 +2343,9 @@
       "AIChatRequest": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tier", "message", "visitorId"],
+        "required": ["message", "history", "context", "noteTitle", "webSearch", "visitorId"],
         "properties": {
-          "tier": { "type": "string", "enum": ["low", "medium", "high", "extra"] },
+          "tier": { "type": "string", "enum": ["low", "medium", "high", "extra"], "default": "low" },
           "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
           "history": {
             "type": "array",
