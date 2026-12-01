@@ -351,6 +351,349 @@
         }
       }
     },
+    "/ai/chat": {
+      "post": {
+        "tags": ["Public content"],
+        "operationId": "postAiChat",
+        "summary": "Generate an AI response for a public client",
+        "description": "Requires a registered public client with read:notes. A Supabase bearer is optional for anonymous low-tier use; when supplied it must be server-verified. Anonymous callers may select only low. Authenticated use of any tier requires user:data, and account identity is derived only from the verified token. The request body is limited to 65536 bytes. history has at most 6 entries, each content is at most 4000 characters and their combined content is at most 12000 characters. context has at most 8 sections, each title is at most 300 characters, each text is at most 12000 characters, and combined section text is at most 12000 characters. Enforce aggregate limits after parsing. Derive rate-limit IP only from trusted server request metadata. Provider credentials remain server-side; never log request content, bearer tokens, visitorId, or provider credentials.",
+        "security": [
+          { "ClientId": [] },
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["read:notes"],
+        "x-conditional-required-scopes": {
+          "when": "A verified user bearer is present",
+          "scopes": ["user:data"]
+        },
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AIChatRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "AI-generated answer and bounded usage summary.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AIChatResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/chat/{room}/messages": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "getChatMessages",
+        "summary": "List recent public chat messages",
+        "description": "Only the global room is currently supported. Returns at most 50 public messages after the optional sequence cursor. Stored account identifiers are never exposed. The shared cache freshness is limited to 3 seconds.",
+        "x-required-scopes": ["read:notes"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/ChatRoom" },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Return messages with a sequence greater than this non-negative integer.",
+            "schema": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public messages in ascending sequence order.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/ChatCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChatMessagesResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["User data"],
+        "operationId": "postChatMessage",
+        "summary": "Post an authenticated public chat message",
+        "description": "Only the global room is currently supported. Requires a server-verified user bearer and user:data. Normalize the submitted text before enforcing its 1-500 character limit. User identity comes only from the verified account, never the request body. Preserve account rate limits and cooldowns; rate-limit responses use the common error envelope with Retry-After. Storage retains at most 500 messages per room and expires room data after 30 days.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "parameters": [
+          { "$ref": "#/components/parameters/ChatRoom" }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ChatMessageRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Message created.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChatMessageCreatedResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/auth/rate-limit": {
+      "post": {
+        "tags": ["Public content"],
+        "operationId": "postAuthRateLimit",
+        "summary": "Check a pre-authentication action limit",
+        "description": "Requires a registered public client but no user bearer because this endpoint is called before sign-in. Accept only email-signup (5 per hour), password-login (10 per 5 minutes), signup-code-resend (3 per hour), signup-code-verify (10 per 5 minutes), and password-reset (5 per hour). Derive the client IP only from trusted server request metadata; never accept caller-controlled IP data.",
+        "x-required-scopes": [],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthRateLimitRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action is allowed.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" },
+              "RateLimit-Limit": { "$ref": "#/components/headers/RateLimitLimit" },
+              "RateLimit-Remaining": { "$ref": "#/components/headers/RateLimitRemaining" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthRateLimitAllowed" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/profile": {
+      "patch": {
+        "tags": ["User data"],
+        "operationId": "patchMyProfile",
+        "summary": "Update the authenticated account profile",
+        "description": "Requires a server-verified user bearer and user:data. The token subject determines ownership. accountId values must be lower-case and match [a-z0-9][a-z0-9_-]{2,31}; only an account whose current identifier matches user-[0-9a-f]{12} may change it, and custom identifiers cannot be replaced. A duplicate identifier returns 409. userName must contain 1-40 characters.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProfilePatchRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated profile for the authenticated account.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProfileResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/session": {
+      "post": {
+        "tags": ["User data"],
+        "operationId": "postMySession",
+        "summary": "Bind an application session to the authenticated user",
+        "description": "Requires a server-verified user bearer and user:data. Bind sessionId to the verified user. GitHub identity may be derived only from verified Supabase Auth identity data and is display/link metadata, never authorization input. Never return access tokens, refresh tokens, or secrets.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SessionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated account and application-session metadata.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/ai-usage": {
+      "get": {
+        "tags": ["User data"],
+        "operationId": "getMyAiUsage",
+        "summary": "Get the authenticated user's AI usage summary",
+        "description": "Requires a server-verified user bearer and user:data. Returns only the authenticated user's summary, using existing account usage storage. No account identifier is accepted as a query parameter. Every counter is a non-negative safe integer. The response is private and not cacheable.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "responses": {
+          "200": {
+            "description": "Usage summary for the authenticated user.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AIUsageSummary" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/email-change/verification": {
+      "post": {
+        "tags": ["User data"],
+        "operationId": "postMyEmailChangeVerification",
+        "summary": "Verify CAPTCHA before an email change request",
+        "description": "Requires a server-verified user bearer and user:data. Accept only a bounded Turnstile captchaToken; verify it server-side for the configured application hostname and the email-change action. Apply the existing per-account limit of 3 requests per hour. This endpoint only confirms verification; the Client requests the email change directly through Supabase Auth. Do not log or return the email address or CAPTCHA token. The Turnstile secret remains server-side.",
+        "security": [
+          { "ClientId": [], "UserBearer": [] }
+        ],
+        "x-required-scopes": ["user:data"],
+        "x-server-client-signature-required-for": ["first-party-server"],
+        "requestBody": {
+          "required": true,
+          "x-max-body-bytes": 65536,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EmailChangeVerificationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "CAPTCHA verification succeeded; no email change is initiated by this operation.",
+            "headers": {
+              "Cache-Control": { "$ref": "#/components/headers/PrivateCacheControl" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EmailChangeVerificationResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
     "/me": {
       "get": {
         "tags": ["User data"],
@@ -1129,6 +1472,13 @@
         "in": "path",
         "required": true,
         "schema": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$" }
+      },
+      "ChatRoom": {
+        "name": "room",
+        "in": "path",
+        "required": true,
+        "description": "Chat room identifier; only the global room is supported.",
+        "schema": { "type": "string", "const": "global" }
       }
     },
     "headers": {
@@ -1151,6 +1501,10 @@
       "PrivateCacheControl": {
         "description": "Private user/admin data is not stored by shared or browser caches.",
         "schema": { "type": "string", "example": "no-store" }
+      },
+      "ChatCacheControl": {
+        "description": "Public chat messages may be stored in a shared cache for at most 3 seconds; do not cache in a browser.",
+        "schema": { "type": "string", "example": "public, max-age=0, s-maxage=3, must-revalidate" }
       },
       "RetryAfter": {
         "description": "Seconds until a rate-limited caller may retry.",
@@ -1985,6 +2339,228 @@
         "type": "string",
         "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$",
         "maxLength": 64
+      },
+      "AIChatRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tier", "message", "visitorId"],
+        "properties": {
+          "tier": { "type": "string", "enum": ["low", "medium", "high", "extra"] },
+          "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "history": {
+            "type": "array",
+            "maxItems": 6,
+            "x-total-content-max-length": 12000,
+            "description": "Combined content length across the array must not exceed 12000 characters.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["role", "content"],
+              "properties": {
+                "role": { "type": "string", "enum": ["user", "assistant"] },
+                "content": { "type": "string", "maxLength": 4000 }
+              }
+            }
+          },
+          "context": {
+            "type": "array",
+            "maxItems": 8,
+            "x-total-text-max-length": 12000,
+            "description": "Combined text length across the sections must not exceed 12000 characters.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "text"],
+              "properties": {
+                "title": { "type": "string", "maxLength": 300 },
+                "text": { "type": "string", "maxLength": 12000 }
+              }
+            }
+          },
+          "noteTitle": { "type": "string", "maxLength": 300 },
+          "webSearch": { "type": "boolean" },
+          "visitorId": { "type": "string", "format": "uuid" }
+        }
+      },
+      "AIChatUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["promptTokens", "completionTokens", "requestsRemaining"],
+        "properties": {
+          "promptTokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "completionTokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "requestsRemaining": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "AIChatResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["answer", "usage", "model", "tier"],
+        "properties": {
+          "answer": { "type": "string" },
+          "usage": { "$ref": "#/components/schemas/AIChatUsage" },
+          "model": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "tier": { "type": "string", "enum": ["low", "medium", "high", "extra"] }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["seq", "userName", "text", "createdAt"],
+        "properties": {
+          "seq": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "userName": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Unix timestamp in milliseconds."
+          }
+        }
+      },
+      "ChatMessagesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["messages"],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "$ref": "#/components/schemas/ChatMessage" }
+          }
+        }
+      },
+      "ChatMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Normalize before validating the 1-500 character accepted-text bound."
+          }
+        }
+      },
+      "ChatMessageCreatedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["message"],
+        "properties": {
+          "message": { "$ref": "#/components/schemas/ChatMessage" }
+        }
+      },
+      "AuthRateLimitRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "email-signup",
+              "password-login",
+              "signup-code-resend",
+              "signup-code-verify",
+              "password-reset"
+            ]
+          }
+        }
+      },
+      "AuthRateLimitAllowed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["allowed"],
+        "properties": {
+          "allowed": { "const": true }
+        }
+      },
+      "ProfilePatchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[a-z0-9][a-z0-9_-]{2,31}$"
+          },
+          "userName": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      },
+      "ProfileResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["accountId", "userName"],
+        "properties": {
+          "accountId": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-z0-9][a-z0-9_-]{2,31}$" },
+          "userName": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      },
+      "SessionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId"],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" }
+        }
+      },
+      "SessionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["authUserId", "userId", "userName", "githubUserId", "githubUsername", "needsSetup"],
+        "properties": {
+          "authUserId": { "type": "string", "format": "uuid" },
+          "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "userName": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "githubUserId": { "type": ["string", "null"], "maxLength": 128 },
+          "githubUsername": { "type": ["string", "null"], "maxLength": 39 },
+          "needsSetup": { "type": "boolean" }
+        }
+      },
+      "AIUsageSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "month_requests",
+          "month_prompt_tokens",
+          "month_completion_tokens",
+          "all_time_requests",
+          "all_time_prompt_tokens",
+          "all_time_completion_tokens"
+        ],
+        "properties": {
+          "month_requests": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "month_prompt_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "month_completion_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "all_time_requests": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "all_time_prompt_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "all_time_completion_tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "EmailChangeVerificationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["captchaToken"],
+        "properties": {
+          "captchaToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Turnstile verification token. Never log or return this value."
+          }
+        }
+      },
+      "EmailChangeVerificationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verified"],
+        "properties": {
+          "verified": { "const": true }
+        }
       },
       "Me": {
         "type": "object",
