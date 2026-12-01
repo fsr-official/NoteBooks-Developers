@@ -397,7 +397,24 @@ describe("canonical v1 OpenAPI contract", () => {
         .toContain(`AI request.${field} is required`);
     }
     expect(request.properties.tier.enum).toEqual(["low", "medium", "high", "extra"]);
-    expect(request.properties.message).toMatchObject({ type: "string", minLength: 1, maxLength: 4000 });
+    expect(request.properties.message).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 4000,
+      pattern: "\\S",
+    });
+    expect(request.properties.message.description).toMatch(/non-whitespace character after trimming/i);
+    expect(request.properties.message.description).toMatch(/4000-character maximum applies before trimming/i);
+    for (const message of ["", " \t\n"]) {
+      expect(validateAgainstSchema({ ...requestWithoutTier, message }, request, "AI request"))
+        .not.toEqual([]);
+    }
+    const messageAtPreTrimLimit = ` ${"x"}${" ".repeat(3998)}`;
+    expect(messageAtPreTrimLimit).toHaveLength(4000);
+    expect(validateAgainstSchema({
+      ...requestWithoutTier,
+      message: messageAtPreTrimLimit,
+    }, request, "AI request")).toEqual([]);
     expect(request.properties.visitorId).toMatchObject({ type: "string", format: "uuid" });
     expect(request.properties.noteTitle.maxLength).toBe(300);
     expect(request.properties.webSearch.type).toBe("boolean");
