@@ -1,0 +1,6 @@
+{
+  "kind": "2d",
+  "apiVersion": "1",
+  "scriptSha256": "fc8242abc5aa9427cbaa982f6f50b6bc90dbfe9c83b9290970fd58caf3b77065",
+  "script": "window.syntheticDesmosFixture = true;"
+}
