@@ -26,6 +26,7 @@ const fixtureSchemas = {
   progress: "UserProgress",
   "public-index-repositories": "PublicRepositoryIndex",
   "public-index-commerce-tree": "PublicTreeIndex",
+  "public-mdx": "PublicMdxRenderResponse",
   "page-view-success": "PageViewRequest",
   settings: "UserSettings",
   "usage-page": "UsagePage",
@@ -62,6 +63,7 @@ const requiredOperations: Record<string, string[]> = {
   "/public-indexes/repositories": ["get"],
   "/public-indexes/{group}/tree": ["get"],
   "/public-content": ["get"],
+  "/public-mdx": ["get"],
   "/public-media": ["get", "head"],
   "/telemetry/page-view": ["post"],
 };
@@ -873,6 +875,41 @@ describe("canonical v1 OpenAPI contract", () => {
     expect(errors.routeOutsideAllowlist.request.route).not.toBe(request.properties.route.enum[0]);
     expect(errors.bodyTooLarge.response.error.message).toMatch(/1024 bytes/i);
     expect(errors.telemetryUnavailable.response.error.message).toMatch(/record page view/i);
+  });
+
+  it("defines trust-gated server rendering for indexed MDX", () => {
+    const operation = getOperation("/public-mdx", "get");
+    const fixture = loadFixture("public-mdx") as any;
+    const responseSchema = contract.components.schemas.PublicMdxRenderResponse as Record<string, any>;
+    const queryParameters = operation.parameters.map((item: Record<string, any>) => resolveReference(item.$ref));
+
+    expect(operation.operationId).toBe("renderIndexedPublicMdx");
+    expect(operation["x-required-scopes"]).toEqual(["read:notes"]);
+    expect(queryParameters.map((item: Record<string, any>) => [item.name, item.in, item.required]))
+      .toEqual([["owner", "query", true], ["repo", "query", true], ["path", "query", true]]);
+    expect(operation.description).toMatch(/exact case-sensitive tuple.+before fetching source/i);
+    expect(operation.description).toMatch(/global mdx-rendering feature flag.+mdxStyledRendering/i);
+    expect(operation.description).toMatch(/TRUSTED_MDX_REPOSITORIES allowlist/i);
+    expect(operation.description).toMatch(/MDX imports and exports are rejected/i);
+    expect(operation.description).toMatch(/Responses are no-store/i);
+    expect(operation.responses["200"].content["application/json"].schema.$ref)
+      .toBe("#/components/schemas/PublicMdxRenderResponse");
+    expect(operation.responses["200"].headers["Cache-Control"].schema.const).toBe("no-store");
+    expect(operation.responses["204"].content).toBeUndefined();
+    expect(operation.responses["204"].headers["Cache-Control"].schema.const).toBe("no-store");
+    expect(operation.responses["403"].$ref).toBe("#/components/responses/Forbidden");
+    expect(operation.responses["422"].$ref).toBe("#/components/responses/UnprocessableEntity");
+    expect(responseSchema.additionalProperties).toBe(false);
+    expect(responseSchema.properties.source.maxLength).toBe(2 * 1024 * 1024);
+    expect(responseSchema.properties.html.maxLength).toBe(8 * 1024 * 1024);
+    expect(validateAgainstSchema(fixture, responseSchema, "public-mdx render fixture")).toEqual([]);
+    expect(createHash("sha1")
+      .update(`blob ${Buffer.byteLength(fixture.source)}\0`)
+      .update(fixture.source)
+      .digest("hex")).toBe(fixture.fileSha);
+    expect(validateAgainstSchema({ ...fixture, unexpected: true }, responseSchema, "public-mdx fixture with extra field"))
+      .not.toEqual([]);
+    expect(JSON.stringify(fixture)).not.toMatch(/api[_-]?key|secret|credential/i);
   });
 
   it("uses a stable error envelope and shared conditional-cache validators", () => {
