@@ -1507,6 +1507,86 @@
         }
       }
     },
+    "/public-mdx": {
+      "get": {
+        "tags": ["Public content"],
+        "operationId": "renderIndexedPublicMdx",
+        "summary": "Render one trusted indexed MDX file",
+        "description": "Requires exactly one owner, repo, and path query parameter and resolves the exact case-sensitive tuple through the enabled published repository and corresponding tree indexes before fetching source. Only indexed .mdx files are accepted. The source must match its indexed Git blob SHA-1 and is limited to 2 MiB; rendered HTML is limited to 8 MiB. Rendering is disabled with an empty 204 response unless both the global mdx-rendering feature flag and indexed repository mdxStyledRendering flag are enabled. Before compiling, the server additionally requires the exact owner/repository pair in its TRUSTED_MDX_REPOSITORIES allowlist. The allowlist and feature flags are evaluated server-side; they are never returned to the caller. MDX imports and exports are rejected, and only the documented built-in component registry is available. The 200 response contains the verified source, rendered HTML, outline tree, search index, figure metadata, and exact file provenance. Responses are no-store so feature or trust changes take effect on the next request. The caller cannot select a renderer, MIME type, URL, or upstream host. Invalid MDX uses the common 422 error envelope; all other errors use the common v1 JSON error envelope.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PublicContentOwner" },
+          { "$ref": "#/components/parameters/PublicContentRepository" },
+          { "$ref": "#/components/parameters/PublicContentPath" }
+        ],
+        "x-required-scopes": ["read:notes"],
+        "responses": {
+          "200": {
+            "description": "Verified source and server-rendered, trust-gated MDX reader payload.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always no-store; rendering and trust flags are re-evaluated on every request.",
+                "schema": { "type": "string", "const": "no-store" }
+              },
+              "X-File-SHA": {
+                "description": "Lowercase Git blob SHA-1 copied from the exact published tree entry.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              },
+              "X-Repository": {
+                "description": "Exact owner/repository pair resolved from the published repository index.",
+                "schema": { "type": "string", "maxLength": 201 }
+              },
+              "X-Repository-Branch": {
+                "description": "Repository branch from the validated tree record.",
+                "schema": { "type": "string", "maxLength": 255 }
+              },
+              "X-Repository-Commit-SHA": {
+                "description": "Optional 40-character commit SHA pinned in the validated index.",
+                "schema": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PublicMdxRenderResponse" },
+                "example": {
+                  "schemaVersion": 1,
+                  "owner": "synthetic-owner",
+                  "repo": "synthetic-repo",
+                  "path": "notes/example.mdx",
+                  "branch": "main",
+                  "commitSha": "0123456789abcdef0123456789abcdef01234567",
+                  "fileSha": "ba0334dfdef13160ef626887f9b90dbfc8bfc7a6",
+                  "source": "## Synthetic concept\n\nA fixture-only note.\n",
+                  "html": "<h2 id=\"synthetic-concept\" data-section-id=\"synthetic-concept\" data-block-id=\"synthetic-concept-heading\">Synthetic concept</h2><div class=\"note-block\" data-section-id=\"synthetic-concept\" data-block-id=\"synthetic-concept-block-1\"><p>A fixture-only note.</p></div>",
+                  "tree": [{ "id": "synthetic-concept", "number": "1", "title": "Synthetic concept", "level": 2, "children": [] }],
+                  "searchIndex": [
+                    { "sectionId": "synthetic-concept", "blockId": "synthetic-concept-heading", "text": "Synthetic concept" },
+                    { "sectionId": "synthetic-concept", "blockId": "synthetic-concept-block-1", "text": "A fixture-only note." }
+                  ],
+                  "figures": []
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "MDX rendering is disabled by the global or repository feature gate. The Client may fetch the public source and use its safe Markdown-only renderer.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Always no-store.",
+                "schema": { "type": "string", "const": "no-store" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "502": { "$ref": "#/components/responses/UpstreamFailure" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
     "/public-media": {
       "get": {
         "tags": ["Public content"],
@@ -3396,6 +3476,58 @@
           "repository": { "type": "string", "minLength": 3, "maxLength": 201 },
           "repositoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
           "root": { "type": "string", "maxLength": 1024 }
+        }
+      },
+      "PublicMdxRenderResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schemaVersion", "owner", "repo", "path", "branch", "commitSha", "fileSha", "source", "html", "tree", "searchIndex", "figures"],
+        "properties": {
+          "schemaVersion": { "type": "integer", "const": 1 },
+          "owner": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "repo": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "commitSha": { "type": ["string", "null"], "pattern": "^[A-Fa-f0-9]{40}$" },
+          "fileSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+          "source": { "type": "string", "maxLength": 2097152 },
+          "html": { "type": "string", "maxLength": 8388608 },
+          "tree": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/components/schemas/PublicMdxSection" } },
+          "searchIndex": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/components/schemas/PublicMdxSearchBlock" } },
+          "figures": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/components/schemas/PublicMdxFigure" } }
+        }
+      },
+      "PublicMdxSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "number", "title", "level", "children"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "number": { "type": "string", "minLength": 1, "maxLength": 32 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "children": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/components/schemas/PublicMdxSection" } }
+        }
+      },
+      "PublicMdxSearchBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sectionId", "blockId", "text"],
+        "properties": {
+          "sectionId": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "blockId": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 16384 }
+        }
+      },
+      "PublicMdxFigure": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "sectionId", "type", "source"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "sectionId": { "type": ["string", "null"], "maxLength": 256 },
+          "type": { "type": "string", "enum": ["mermaid", "tikz", "desmos", "desmos3d"] },
+          "source": { "type": "string", "maxLength": 65536 }
         }
       },
       "PageViewRequest": {
