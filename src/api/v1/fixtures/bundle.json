@@ -1,0 +1,19 @@
+{
+  "id": "sample-bundle-001",
+  "sourceRevision": "0123456789abcdef0123456789abcdef01234567",
+  "manifestSha256": "c3408c043cf8efb6c36fa33af5e41576bd51224d9cc80c9aee46a78471e518d9",
+  "manifestEntry": {
+    "entryPath": "sample-mathematics/chapter-one.mdx",
+    "sourceSha256": "b7e5382615931aeb7b386897c2c93cf29355a72325751a05a0d3b9504fb01057",
+    "bundleSha256": "d8a0a074bdeefbda1fccac350c460a0b80d49a7178e8f0051bf921e87375c42d",
+    "assets": [
+      {
+        "path": "media/sample-diagram.png",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "mediaType": "image/png"
+      }
+    ]
+  },
+  "bundleSha256": "d8a0a074bdeefbda1fccac350c460a0b80d49a7178e8f0051bf921e87375c42d",
+  "bundle": "export default function SampleNote(){return \"A synthetic compiled example\";}"
+}

@@ -1,0 +1,36 @@
+{
+  "id": "sample-chapter",
+  "sourceRevision": "0123456789abcdef0123456789abcdef01234567",
+  "manifestSha256": "d3bf8f6399e702fc03efcbf0e938eeed81ee93fc916431be5969e53cb9589a8e",
+  "manifestEntry": {
+    "id": "sample-chapter",
+    "title": "Synthetic chapter",
+    "bundle": "sample-chapter.json",
+    "sourceShas": {
+      "glossary": "0000000000000000000000000000000000000000000000000000000000000000",
+      "notes": "1111111111111111111111111111111111111111111111111111111111111111",
+      "cnotes": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  },
+  "bundleSha256": "505a860709a402dd04d6f446c4e86b5eba17ed8787d054bbd3762f9adb00039c",
+  "bundle": {
+    "schemaVersion": 3,
+    "id": "sample-chapter",
+    "title": "Synthetic chapter",
+    "rendererVersion": "3.0.0-synthetic",
+    "sourceShas": {
+      "glossary": "0000000000000000000000000000000000000000000000000000000000000000",
+      "notes": "1111111111111111111111111111111111111111111111111111111111111111",
+      "cnotes": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "outline": [],
+    "notes": {
+      "tree": []
+    },
+    "facts": [],
+    "examples": [],
+    "glossary": {},
+    "diagrams": [],
+    "desmos": []
+  }
+}

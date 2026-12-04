@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "occurredAt": "2026-01-15T12:00:00Z",
+      "eventType": "client.disabled",
+      "actorId": "synthetic-admin-001",
+      "clientId": "site-public",
+      "targetId": "site-public",
+      "outcome": "success",
+      "requestId": "00000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "page": {
+    "nextCursor": null,
+    "limit": 50
+  }
+}

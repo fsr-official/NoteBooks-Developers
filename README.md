@@ -2,6 +2,10 @@
 
 Public documentation for contributors and readers of the NoteBooks platform. This repository is served through the native **Developers** destination in NoteBooks-Framework.
 
+## Website
+
+The root Next.js app is the public NoteBooks project landing page. It is front-end-only: public Electron downloads, account creation, and API keys are not available yet.
+
 ## Documentation
 
 ### Architecture
@@ -39,6 +43,6 @@ Public documentation for contributors and readers of the NoteBooks platform. Thi
 
 ## Publishing
 
-The Framework reads this repository through its Supabase-backed catalog. The compiler, generated HTML, build metadata, tests, and GitHub Actions workflows were moved to `NoteBooks-Local/developer-docs-tooling/` for rework. Those workflows are no longer active from this repository, so pushes here do not automatically publish or synchronize documentation. See the [content update contract](architecture/CONTENT-UPDATE-CONTRACT.md) for the previous workflow.
+The Framework reads this repository through its Supabase-backed catalog. The content compiler, generated HTML, build metadata, tests, and GitHub Actions workflows are maintained at the repository root.
 
 Original documentation and code in this repository is licensed under [GNU GPL v3.0 only](LICENSE.md). Third-party works and learning materials remain under their own terms; the vendored `find-skills` guide retains its upstream MIT license.
