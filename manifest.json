@@ -173,7 +173,7 @@
         "src/research-and-development/AUDIT-OVERVIEW.md"
       ],
       "FileSHAs": {
-        "source": "7c2da7547c4610cfd39567b39e090af20dbf5237c7835967b916bf20d17af07e"
+        "source": "235679fef9e4e2ebb9e01debe09c14f06131d840d88de195e1626765b3032a09"
       }
     },
     "research-and-development/AUDIT-PRODUCTION-CHECKS.html": {
@@ -200,7 +200,7 @@
         "src/research-and-development/AUDIT-RENDERING.md"
       ],
       "FileSHAs": {
-        "source": "e6da247d1c27d6d3d24fab00aedc3d31d061aa8aeb6d9f4c1cbaa7eeb6158660"
+        "source": "5301685d736233a84b0e8edd973d64e3113c2d08043c21daa52bcc4124b12c47"
       }
     },
     "research-and-development/AUDIT-UI-PERFORMANCE.html": {
