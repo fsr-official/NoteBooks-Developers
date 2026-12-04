@@ -39,6 +39,6 @@ Public documentation for contributors and readers of the NoteBooks platform. Thi
 
 ## Publishing
 
-The Framework reads this repository through its Supabase-backed catalog. A push to `main` regenerates `files.json` and sends a signed update notification. The notification queues a synchronization; it does not deploy the website. See the [content update contract](architecture/CONTENT-UPDATE-CONTRACT.md).
+The Framework reads this repository through its Supabase-backed catalog. The compiler, generated HTML, build metadata, tests, and GitHub Actions workflows were moved to `NoteBooks-Local/developer-docs-tooling/` for rework. Those workflows are no longer active from this repository, so pushes here do not automatically publish or synchronize documentation. See the [content update contract](architecture/CONTENT-UPDATE-CONTRACT.md) for the previous workflow.
 
 Original documentation and code in this repository is licensed under [GNU GPL v3.0 only](LICENSE.md). Third-party works and learning materials remain under their own terms; the vendored `find-skills` guide retains its upstream MIT license.
