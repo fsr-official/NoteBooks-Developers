@@ -6,15 +6,15 @@ Use this page to find the canonical source before editing. The NoteBooks-Framewo
 
 | Question | Start here |
 | --- | --- |
-| What does the deployed system do? | [`architecture/ARCHITECTURE.md`](../../architecture/ARCHITECTURE.md) |
-| How are accounts, repository anchors, files, and indexes modeled? | [`architecture/DATABASE.md`](../../architecture/DATABASE.md), then Framework migrations |
-| How are signed repository updates sent and queued? | [`architecture/CONTENT-UPDATE-CONTRACT.md`](../../architecture/CONTENT-UPDATE-CONTRACT.md) |
-| What does AI chat currently implement? | [`architecture/AI-PROJECT.md`](../../architecture/AI-PROJECT.md), then Framework `src/lib/ai-tiers.ts` and `src/lib/groq-chat.ts` |
-| How should an operator recover a failed production service? | [`architecture/ADMIN-OPERATIONS.md`](../../architecture/ADMIN-OPERATIONS.md); verify live provider state separately |
-| What are the public API endpoints? | [`api/API.md`](../../api/API.md) and [`api/APIv1.md`](../../api/APIv1.md) |
-| What is the current plan? | [`docs/PLAN.md`](../../docs/PLAN.md) |
-| How should a Desmos example be written? | [`desmos-dsl/README.md`](../../desmos-dsl/README.md), language reference, audit, and fixtures |
-| What policy/license applies? | [`policies/README.md`](../../policies/README.md), [`policies/LICENSE-STATUS.md`](../../policies/LICENSE-STATUS.md), and [`LICENSE.md`](../../LICENSE.md) |
+| What does the deployed system do? | [`architecture/ARCHITECTURE.md`](../../src/architecture/ARCHITECTURE.md) |
+| How are accounts, repository anchors, files, and indexes modeled? | [`architecture/DATABASE.md`](../../src/architecture/DATABASE.md), then Framework migrations |
+| How are signed repository updates sent and queued? | [`architecture/CONTENT-UPDATE-CONTRACT.md`](../../src/architecture/CONTENT-UPDATE-CONTRACT.md) |
+| What does AI chat currently implement? | [`architecture/AI-PROJECT.md`](../../src/architecture/AI-PROJECT.md), then Framework `src/lib/ai-tiers.ts` and `src/lib/groq-chat.ts` |
+| How should an operator recover a failed production service? | [`architecture/ADMIN-OPERATIONS.md`](../../src/architecture/ADMIN-OPERATIONS.md); verify live provider state separately |
+| What are the public API endpoints? | [`api/API.md`](../../src/api/API.md) and [`api/APIv1.md`](../../src/api/APIv1.md) |
+| What is the current plan? | [`docs/PLAN.md`](../../src/docs/PLAN.md) |
+| How should a Desmos example be written? | [`desmos-dsl/README.md`](../../src/desmos-dsl/README.md), language reference, audit, and fixtures |
+| What policy/license applies? | [`policies/README.md`](../../src/policies/README.md), [`policies/LICENSE-STATUS.md`](../../src/policies/LICENSE-STATUS.md), and [`LICENSE.md`](../../LICENSE.md) |
 
 ## Framework implementation map
 

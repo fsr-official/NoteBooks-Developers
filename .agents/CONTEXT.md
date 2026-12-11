@@ -10,16 +10,16 @@ This folder contains durable, repository-specific context for Claude Code and ot
 
 ## Public developer documentation
 
-- [Architecture](../architecture/ARCHITECTURE.md)
-- [Database and repository catalog](../architecture/DATABASE.md)
-- [AI chat implementation](../architecture/AI-PROJECT.md)
-- [Admin operations](../architecture/ADMIN-OPERATIONS.md)
-- [Signed content update contract](../architecture/CONTENT-UPDATE-CONTRACT.md)
-- [Content API overview](../api/API.md) and [v1 reference](../api/APIv1.md)
-- [Repository reference snapshot](../docs/GITHUB-REPOSITORIES.md) and [project roadmap](../docs/PLAN.md)
-- [Desmos DSL references, audit, and fixtures](../desmos-dsl/README.md)
-- [Research and development](../research-and-development/README.md)
-- [Policies](../policies/README.md) and [GPL-3.0-only license](../LICENSE.md)
+- [Architecture](../src/architecture/ARCHITECTURE.md)
+- [Database and repository catalog](../src/architecture/DATABASE.md)
+- [AI chat implementation](../src/architecture/AI-PROJECT.md)
+- [Admin operations](../src/architecture/ADMIN-OPERATIONS.md)
+- [Signed content update contract](../src/architecture/CONTENT-UPDATE-CONTRACT.md)
+- [Content API overview](../src/api/API.md) and [v1 reference](../src/api/APIv1.md)
+- [Repository reference snapshot](../src/docs/GITHUB-REPOSITORIES.md) and [project roadmap](../src/docs/PLAN.md)
+- [Desmos DSL references, audit, and fixtures](../src/desmos-dsl/README.md)
+- [Research and development](../src/research-and-development/README.md)
+- [Policies](../src/policies/README.md) and [GPL-3.0-only license](../LICENSE.md)
 
 ## Skills
 

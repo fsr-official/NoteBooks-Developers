@@ -8,7 +8,7 @@ For student-facing notes:
 
 - Write clear, structured explanations with accurate definitions, worked steps, and readable equations.
 - Preserve the author's meaning and educational level. Do not invent curriculum facts or silently change an answer while editing presentation.
-- Use standard Markdown and the syntax already supported by the reader. A Markdown/KaTeX fixture and parser references are in [`desmos-dsl/`](../../desmos-dsl/README.md).
+- Use standard Markdown and the syntax already supported by the reader. A Markdown/KaTeX fixture and parser references are in [`desmos-dsl/`](../../src/desmos-dsl/README.md).
 - Keep code and examples inert unless the existing reader explicitly supports their rendering. Never introduce executable MDX/JSX; MDX remains a research proposal, not a production authoring format.
 - Prefer relative links within a repository and verify each target exists. Use ordinary Markdown fences with an accurate language tag.
 - When source accuracy is uncertain, mark the uncertainty or ask for a source instead of presenting a guess as fact.

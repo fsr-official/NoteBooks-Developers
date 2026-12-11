@@ -4,32 +4,6 @@
   "children": [
     {
       "type": "folder",
-      "name": "📓 AI-NOTES",
-      "children": [
-        {
-          "type": "file",
-          "name": "PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION.html",
-          "path": "AI-NOTES/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION.html",
-          "sha": "2c82d0cce642bd6370413911aae1165c803a18ed",
-          "mime": "text/html",
-          "SourceFiles": {
-            "SourcePath": [
-              "src/AI-NOTES/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION-GLOSSARY.mdx",
-              "src/AI-NOTES/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION-NOTES.mdx",
-              "src/AI-NOTES/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION/PHYSICS06-SYSTEM_OF_PARTICLES_AND_ROTATIONAL_MOTION-CNOTES.mdx"
-            ],
-            "SourceSHAs": {
-              "glossary": "9a9c6a5f12fca9dd36994b00f2bfef4f53feaa9836e9a9ea9ed8fdfe854eb324",
-              "notes": "6693a2feeec9e39aec7e68418a34132c1176b1b6dfbc956720f84d5b880bd6d5",
-              "cnotes": "ccc84ad88d621a0261e1c0ef2774a77385d068231c7f51ccf0f6548e62ba085e"
-            }
-          },
-          "RendererVersion": "0.2.5"
-        }
-      ]
-    },
-    {
-      "type": "folder",
       "name": ".agents",
       "children": [
         {
@@ -40,7 +14,7 @@
               "type": "file",
               "name": "CONTENT-AND-POLICY.md",
               "path": ".agents/context/CONTENT-AND-POLICY.md",
-              "sha": "d255e370caa316011c3c4cd881a8984d2fd087fa",
+              "sha": "79970dd0954b647e57a16862930777490aec19ea",
               "mime": "text/markdown"
             },
             {
@@ -61,7 +35,7 @@
               "type": "file",
               "name": "SYSTEM-MAP.md",
               "path": ".agents/context/SYSTEM-MAP.md",
-              "sha": "f72c5dda28250a4820ad6376a425587cbd69481a",
+              "sha": "413fdc69d53f6c509341165ba5c4e895caa811be",
               "mime": "text/markdown"
             }
           ]
@@ -70,7 +44,7 @@
           "type": "file",
           "name": "CONTEXT.md",
           "path": ".agents/CONTEXT.md",
-          "sha": "a67c5c2a9039a9597af9d2c5c48b1e668b26300a",
+          "sha": "68d89d1ce4f7416990278c41fc7fedb55812cb8b",
           "mime": "text/markdown"
         },
         {
@@ -154,6 +128,247 @@
       ]
     },
     {
+      "type": "folder",
+      "name": ".next",
+      "children": [
+        {
+          "type": "folder",
+          "name": "cache",
+          "children": [
+            {
+              "type": "folder",
+              "name": "turbopack",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "v16.4.6-54b876b6",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "dev",
+          "children": [
+            {
+              "type": "folder",
+              "name": "cache",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "turbopack",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "v16.4.6-54b876b6",
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "logs",
+              "children": []
+            },
+            {
+              "type": "folder",
+              "name": "server",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "app",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "page",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "folder",
+                  "name": "chunks",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "ssr",
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "static",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "chunks",
+                  "children": []
+                },
+                {
+                  "type": "folder",
+                  "name": "development",
+                  "children": []
+                },
+                {
+                  "type": "folder",
+                  "name": "media",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "types",
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "diagnostics",
+          "children": []
+        },
+        {
+          "type": "folder",
+          "name": "server",
+          "children": [
+            {
+              "type": "folder",
+              "name": "app",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "_global-error",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "page",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "folder",
+                  "name": "_global-error.segments",
+                  "children": []
+                },
+                {
+                  "type": "folder",
+                  "name": "_not-found",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "page",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "folder",
+                  "name": "_not-found.segments",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "_not-found",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "folder",
+                  "name": "icon.svg",
+                  "children": [
+                    {
+                      "type": "folder",
+                      "name": "route",
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "folder",
+                  "name": "index.segments",
+                  "children": []
+                },
+                {
+                  "type": "folder",
+                  "name": "page",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "chunks",
+              "children": [
+                {
+                  "type": "folder",
+                  "name": "ssr",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "pages",
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "static",
+          "children": [
+            {
+              "type": "folder",
+              "name": "chunks",
+              "children": []
+            },
+            {
+              "type": "folder",
+              "name": "media",
+              "children": []
+            },
+            {
+              "type": "folder",
+              "name": "pBMuIJjKrP_XNb8JpKzE1",
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "types",
+          "children": []
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "AGENTS.md",
+      "path": "AGENTS.md",
+      "sha": "862e9216fc400d404bc32f6459dc0eb62d3840a0",
+      "mime": "text/markdown"
+    },
+    {
+      "type": "folder",
+      "name": "app",
+      "children": [
+        {
+          "type": "folder",
+          "name": "components",
+          "children": []
+        }
+      ]
+    },
+    {
       "type": "file",
       "name": "LICENSE.md",
       "path": "LICENSE.md",
@@ -161,10 +376,15 @@
       "mime": "text/markdown"
     },
     {
+      "type": "folder",
+      "name": "NoteBooks-Developers.worktrees",
+      "children": []
+    },
+    {
       "type": "file",
       "name": "README.md",
       "path": "README.md",
-      "sha": "a8a22417f495000314953466b29797c1b4b2c8a1",
+      "sha": "4e459896b347e54cea9a1c38cc695b7468e2aabc",
       "mime": "text/markdown"
     },
     {
