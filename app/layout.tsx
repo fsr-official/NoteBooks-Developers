@@ -3,9 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Welcome to NoteBooks",
-  description:
-    "Follow the notes, software, and people building the NoteBooks learning project.",
+  title: "NoteBooks — Beyond the page",
+  description: "We’re modelling the future of e-note taking.",
 };
 
 export default function RootLayout({
