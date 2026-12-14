@@ -13,11 +13,11 @@
 **Coefficient of Restitution (e)**
 Dimensionless ratio of the relative speed of separation to the relative speed of approach along the line of impact: e = (v₂f − v₁f)/(v₁ᵢ − v₂ᵢ). Ranges from e = 1 (elastic) to e = 0 (perfectly inelastic) — see §12.4 and the Contrast Table below.
 
-**Conservative Force**
-A force whose work depends only on the initial and final positions, not the path taken — equivalently, zero work over any closed path — which is what allows a potential energy function V(x) with F = −dV/dx to be defined (§7.3). Examples: gravity, springs, electrostatic force; contrast **Non-Conservative Force**.
-
 **Conservation of Mechanical Energy**
 The principle that K + V remains constant for a system on which only conservative forces do work: Kᵢ + V(xᵢ) = K_f + V(x_f) (§8.1). See **Non-Conservative Force** for the modified form when other forces (e.g. friction) are present.
+
+**Conservative Force**
+A force whose work depends only on the initial and final positions, not the path taken — equivalently, zero work over any closed path — which is what allows a potential energy function V(x) with F = −dV/dx to be defined (§7.3). Examples: gravity, springs, electrostatic force; contrast **Non-Conservative Force**.
 
 ---
 
@@ -94,7 +94,7 @@ Energy a body possesses by virtue of its motion: K = ½mv² = p²/(2m) (§4.1) �
 ## L
 
 **Law of Conservation of Energy**
-The total energy of an isolated system is constant — energy converts between forms (mechanical, heat, sound, etc.) but is never created or destroyed. In mechanics, this reduces to **Conservation of Mechanical Energy** specifically when only conservative forces act.
+The total energy of an isolated system is constant — energy converts between forms (mechanical, heat, sound, etc.) but is never created or destroyed. In mechanics, this reduces to **Conservation of Mechanical Energy** specifically when only conservative forces act — see §8.
 
 ---
 

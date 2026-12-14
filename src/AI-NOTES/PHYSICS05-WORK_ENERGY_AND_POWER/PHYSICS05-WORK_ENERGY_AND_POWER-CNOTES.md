@@ -570,7 +570,7 @@ flowchart TD
 | Circular loop — min speed at bottom | v₀ = sqrt(5gL) |
 | Circular loop — speed at side (height L) | v_B = sqrt(3gL) |
 | Neutron moderation — deuterium | ~89% KE transferred per collision |
-| Coefficient of restitution | e=1 (elastic); 0<e<1 (inelastic); e=0 (perfectly inelastic) |
+| Coefficient of restitution | e=1 (elastic); 0&lt;e&lt;1 (inelastic); e=0 (perfectly inelastic) |
 
 ---
 
