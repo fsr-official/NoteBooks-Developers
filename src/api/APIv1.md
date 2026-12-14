@@ -131,3 +131,17 @@ Each key is limited to 60 requests per 60 seconds by a token bucket. A `429 Too 
 | `503` | A required service is unavailable |
 
 Do not automatically retry authentication, validation, or not-found errors. Retry transient `502`/`503` responses with bounded backoff; for `429`, wait at least the supplied `Retry-After`.
+
+## Canonical contract for the Backend /api/v1
+
+This document covers the legacy NoteBooks Content API (`/keys`, `/files`) served by the Framework at `notebooks-framework.vercel.app/api/v1`.
+
+The Backend's `/api/v1` — catalog, notes, bundles, chapter bundles, desmos, media, `/me`, `/admin`, public indexes, chat, and telemetry — is published separately as a versioned OpenAPI 3.1.0 document, kept in lockstep with the `/api/v1` URL version:
+
+- Contract: `./v1/openapi.json`
+- Generated TypeScript client: `./client/v1/` (`createNotebooksClient`; re-exported from `./client/v1/index.ts`)
+- Contract test: `test/api-contract.test.ts` (validates all 40 operations, unique operationIds, security schemes, the error envelope, and fixture consistency)
+
+Client and Electron consumers should use the generated client rather than hand-writing route calls. Every route requires `X-Client-ID`; user routes (`/me`, `POST /chat/{room}/messages`) additionally require a verified `Authorization: Bearer` token, and admin routes require `AdminBearer`. Errors use the envelope `{ error: { code, message, requestId, details? } }` with `Cache-Control: no-store`.
+
+This APIv1.md remains the reference for the legacy content API above. It is not the canonical contract for the Backend routes; the canonical contract is `./v1/openapi.json`.
