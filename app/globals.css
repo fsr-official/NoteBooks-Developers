@@ -266,6 +266,181 @@ body {
   }
 }
 
+.download-page {
+  max-width: min(100% - 48px, 720px);
+  margin: 0 auto;
+  padding: clamp(24px, 6vh, 60px) clamp(24px, 6vw, 24px);
+  overflow-y: auto;
+  height: 100svh;
+}
+
+.download-header {
+  margin: 0 0 clamp(24px, 6vh, 48px);
+}
+
+.download-header h1 {
+  margin: 0 0 12px;
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.download-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.download-section {
+  margin: 0 0 clamp(32px, 8vh, 64px);
+}
+
+.download-section h2 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.download-section p {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.download-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 8px 12px 0;
+  padding: 12px 20px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+  color: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.download-button:hover {
+  background: rgb(255 255 255 / 12%);
+}
+
+.platform-button {
+  gap: 6px;
+}
+
+.release-button {
+  background: transparent;
+  border-style: dashed;
+}
+
+.release-note {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.release-note a {
+  color: var(--teal);
+  text-decoration: none;
+  border-bottom: 1px solid rgb(94 234 212 / 40%);
+}
+
+.release-tag {
+  color: var(--teal);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  text-decoration: none;
+  border-bottom: 1px solid rgb(94 234 212 / 40%);
+}
+
+.prerelease {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid rgb(94 234 212 / 50%);
+  border-radius: 10px;
+  color: var(--teal);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.platform-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.release-list h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.release-list ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: var(--paper);
+}
+
+.release-row {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.release-row a {
+  color: var(--teal);
+  text-decoration: none;
+  border-bottom: 1px solid rgb(94 234 212 / 40%);
+}
+
+.release-row .release-tag {
+  border: none;
+  color: var(--teal);
+}
+
+.download-footer {
+  margin-top: clamp(24px, 8vh, 48px);
+  padding-top: 24px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.download-footer a {
+  color: var(--paper);
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .download-page {
+    padding: 20px 16px 40px;
+  }
+
+  .platform-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .download-button,
+  .platform-button,
+  .release-button {
+    width: 100%;
+    margin: 0 0 10px;
+    justify-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
