@@ -7,12 +7,13 @@ export async function generateStaticParams() {
   return slugs.map((slug) => ({ slug }));
 }
 
-export default function NewsDetailPage({
+export default async function NewsDetailPage({
   params,
 }: Readonly<{
   params: Readonly<{ slug: string }>;
 }>) {
-  const item: NewsItem | undefined = getNewsItem(params.slug);
+  const resolvedParams = await params;
+  const item: NewsItem | undefined = getNewsItem(resolvedParams.slug);
 
   if (!item) {
     notFound();
