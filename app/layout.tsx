@@ -1,16 +1,16 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NoteBooks — Beyond the page",
-  description: "We’re modelling the future of e-note taking.",
+  title: "NoteBooks — Open platform for dimensional notes",
+  description:
+    "NoteBooks is an open platform for writing, calculating, and publishing dimensional study notes. News, release notes, and sponsorship.",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: ReactNode;
+  children: React.ReactNode;
 }>) {
   return (
     <html lang="en">
