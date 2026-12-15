@@ -10,18 +10,22 @@
   --border: #1d2630;
 }
 
-* {
-  box-sizing: border-box;
+html {
+  color-scheme: dark;
 }
 
-html,
 body {
+  color-scheme: dark;
   width: 100%;
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background: var(--ink);
   color: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
 }
 
 a {
